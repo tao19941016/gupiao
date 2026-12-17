@@ -7,11 +7,11 @@
     <h1>财经新闻</h1>
     <p class="muted">
       仅展示标题、摘要、来源、发布时间、入库时间与外链；不做站内正文，不展示任何行情或价格数据。
-      当前为样例新闻，未接入真实新闻源。
+      来源为新浪财经滚动新闻公开接口，每小时增量抓取。
     </p>
   </div>
   <div class="head-meta">
-    <span class="badge badge-blue">批次 <%= data.total %> 条</span>
+    <span class="badge badge-blue">共 <%= data.total %> 条</span>
     <span class="muted">批次时间 <%= h.fmtDateTime(data.referenceTime) %></span>
   </div>
 </section>

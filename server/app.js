@@ -17,7 +17,7 @@ export async function createApp(options = {}) {
   app.locals.h = helpers;
   app.locals.site = {
     name: 'A 股资讯与分析',
-    tagline: '样例数据 MVP',
+    tagline: '真实公开数据',
     disclaimerHref: '/disclaimer',
   };
 
@@ -73,7 +73,7 @@ export async function createApp(options = {}) {
     res.status(500).render('error', {
       navItems: [],
       p1Items: [],
-      meta: { batch: { dataModeLabel: '样例数据' }, status: 'error' },
+      meta: { batch: { dataModeLabel: '数据加载中' }, status: 'error' },
       active: '',
       message: error.message,
       rulesVersion: '',

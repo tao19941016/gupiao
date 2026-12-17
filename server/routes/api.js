@@ -54,6 +54,18 @@ export function createApiRouter({ queries, store }) {
 
   router.get('/recommendations', (req, res) => sendJson(res, queries.recommendations()));
 
+  router.get('/disclosures', (req, res) => {
+    const { kind = '', q = '', limit = '120' } = req.query;
+    if (kind && !['announcement', 'forecast'].includes(String(kind))) {
+      return sendError(res, 400, 'INVALID_KIND', 'kind 仅支持 announcement / forecast');
+    }
+    const parsedLimit = Number(limit);
+    if (!Number.isFinite(parsedLimit) || parsedLimit <= 0) {
+      return sendError(res, 400, 'INVALID_LIMIT', 'limit 必须是大于 0 的数字');
+    }
+    return sendJson(res, queries.disclosures({ kind: String(kind), q: String(q), limit: parsedLimit }));
+  });
+
   router.get('/stocks/:code', (req, res) => {
     const result = typeof queries.stock === 'function' ? queries.stock(req.params.code) : null;
     if (!result) return sendError(res, 404, 'STOCK_NOT_FOUND', `未找到股票 ${req.params.code}`);

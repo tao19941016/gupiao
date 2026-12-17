@@ -1,0 +1,112 @@
+<%- include('partials/head', { pageTitle: '业绩预告与公告' }) %>
+<%- include('partials/nav', { active: 'disclosures' }) %>
+
+<section class="section-head page-head">
+  <div>
+    <span class="eyebrow">DISCLOSURES</span>
+    <h1>业绩预告与公告</h1>
+    <p class="muted">
+      业绩预告与公告来自东方财富公开接口，仅展示标题、类型、报告期、公告日期与关键字段，每日增量同步。
+      预告为未经审计数据，<strong>不进入 ROE 硬门与 TEAM-W1 评分</strong>；页面不展示任何股价、成交或市值数字。
+    </p>
+  </div>
+  <div class="head-meta">
+    <span class="badge badge-blue">共 <%= data.overallTotal %> 条</span>
+    <span class="badge badge-gray">业绩预告 <%= data.counts.forecast %> 条</span>
+    <span class="badge badge-gray">公告 <%= data.counts.announcement %> 条</span>
+  </div>
+</section>
+
+<form class="filter-bar" method="get" action="/disclosures">
+  <label class="field field-grow">
+    <span>搜索</span>
+    <input type="search" name="q" value="<%= query.q %>" placeholder="股票代码、名称、标题或关键词" autocomplete="off">
+  </label>
+  <label class="field">
+    <span>类型</span>
+    <select name="kind">
+      <option value="" <%= query.kind === '' ? 'selected' : '' %>>全部</option>
+      <option value="forecast" <%= query.kind === 'forecast' ? 'selected' : '' %>>业绩预告</option>
+      <option value="announcement" <%= query.kind === 'announcement' ? 'selected' : '' %>>业绩公告</option>
+    </select>
+  </label>
+  <div class="filter-actions">
+    <button class="btn btn-primary" type="submit">筛选</button>
+    <a class="btn btn-ghost" href="/disclosures">重置</a>
+  </div>
+</form>
+
+<div class="list-status" aria-live="polite">
+  共 <strong><%= data.total %></strong> 条，按公告日期倒序
+  <% if (data.fetchedAt) { %>｜最近入库 <%= h.fmtDateTime(data.fetchedAt) %><% } %>
+</div>
+
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>类型</th>
+        <th>股票</th>
+        <th>标题 / 摘要</th>
+        <th>报告期</th>
+        <th>公告日期</th>
+        <th class="num">关键字段</th>
+        <th>来源</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (data.items.length === 0) { %>
+        <tr><td colspan="7" class="empty-cell">暂无匹配的业绩预告或公告；每日同步任务运行后会自动更新。</td></tr>
+      <% } %>
+      <% data.items.forEach((item) => { %>
+        <tr>
+          <td>
+            <span class="badge <%= item.kind === 'forecast' ? 'badge-amber' : 'badge-blue' %>">
+              <%= item.kind === 'forecast' ? '业绩预告' : '公告' %>
+            </span>
+            <small class="cell-note"><%= item.noticeType || '—' %></small>
+          </td>
+          <td>
+            <a class="stock-link" href="/stocks/<%= item.code %>"><%= item.name || item.code %></a>
+            <span class="code"><%= item.code %></span>
+          </td>
+          <td class="cell-desc">
+            <% if (item.url) { %>
+              <a href="<%= item.url %>" target="_blank" rel="noopener noreferrer nofollow"><%= item.title %></a>
+            <% } else { %>
+              <span><%= item.title %></span>
+            <% } %>
+            <% if (item.summary) { %><small class="cell-note"><%= item.summary %></small><% } %>
+          </td>
+          <td class="nowrap"><%= item.reportDate || '—' %></td>
+          <td class="nowrap"><%= item.noticeDate || '—' %></td>
+          <td class="num cell-desc">
+            <% if (item.kind === 'forecast') { %>
+              <span><%= item.metric || '—' %></span>
+              <% if (item.amountLower !== null || item.amountUpper !== null) { %>
+                <small class="cell-note">
+                  预计 <%= h.fmtYi(item.amountLower) %><% if (item.amountUpper !== null && item.amountUpper !== item.amountLower) { %> – <%= h.fmtYi(item.amountUpper) %><% } %>
+                </small>
+              <% } %>
+              <% if (item.changeLower !== null || item.changeUpper !== null) { %>
+                <small class="cell-note">
+                  同比 <%= h.fmtPct(item.changeLower) %><% if (item.changeUpper !== null && item.changeUpper !== item.changeLower) { %> – <%= h.fmtPct(item.changeUpper) %><% } %>
+                </small>
+              <% } %>
+            <% } else { %>
+              <span class="muted">公告分类：<%= item.noticeType || '—' %></span>
+            <% } %>
+          </td>
+          <td class="cell-desc"><%= item.source || '—' %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<div class="callout callout-info">
+  业绩预告、业绩快报与公告均不作为财务计算输入；ROE 硬门只使用年报三大表字段。
+  字段缺失时显示“—”，不插值、不估算。数据批次见<a href="/data-sources">数据来源与更新时间</a>。
+</div>
+
+<%- include('partials/footer') %>

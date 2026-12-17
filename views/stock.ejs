@@ -220,7 +220,7 @@
       <p class="muted"><%= macdRule.buySignal %></p>
     </div>
     <p class="footnote">
-      为遵守“不展示行情”的产品约束，本页不展示收盘价、DIF/DEA 数值、成交量或 K 线；信号由服务端按样例序列计算后只保留标签。
+      为遵守“不展示行情”的产品约束，本页不展示收盘价、DIF/DEA 数值、成交量或 K 线；信号由服务端用公开日线在内存中计算后只保留标签，计算完成即丢弃价格序列。
     </p>
     <div class="callout callout-info">
       数据批次 <%= meta.batch.batchId %>｜最近校验 <%= h.fmtDateTime(meta.lastCheckedAt) %>｜报告期 <%= stock.latestYear %> 年

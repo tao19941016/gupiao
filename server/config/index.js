@@ -11,16 +11,35 @@ function intEnv(name, fallback) {
   return Number.isFinite(value) ? value : fallback;
 }
 
+function boolEnv(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  return !['0', 'false', 'no', 'off'].includes(String(raw).toLowerCase());
+}
+
 export const config = {
   env: process.env.NODE_ENV || 'development',
   host: process.env.HOST || '0.0.0.0',
   port: intEnv('PORT', 3000),
-  dataProvider: process.env.DATA_PROVIDER || 'seed',
+  /** public = 真实公开数据（SQLite 落库）；seed = 第一阶段样例数据 */
+  dataProvider: process.env.DATA_PROVIDER || 'public',
   seedDir: process.env.SEED_DIR
     ? path.resolve(ROOT_DIR, process.env.SEED_DIR)
     : path.join(ROOT_DIR, 'data/seed'),
-  /** 小时级刷新周期（分钟）；设为 0 关闭定时校验 */
+  dbPath: process.env.DB_PATH ? path.resolve(ROOT_DIR, process.env.DB_PATH) : path.join(ROOT_DIR, 'data/app.db'),
+  /** 快照重读周期（分钟）；设为 0 关闭定时重读 */
   refreshIntervalMinutes: intEnv('REFRESH_INTERVAL_MINUTES', 60),
+  /** 服务内是否启用新闻/财报定时同步任务 */
+  syncJobsEnabled: boolEnv('SYNC_JOBS_ENABLED', true),
+  /** 新闻定时任务间隔（分钟） */
+  newsIntervalMinutes: intEnv('NEWS_INTERVAL_MINUTES', 60),
+  /** 财报/公告定时任务间隔（分钟） */
+  dailyIntervalMinutes: intEnv('DAILY_INTERVAL_MINUTES', 24 * 60),
+  /** 采集限速：每次请求之间的等待毫秒数 */
+  fetchDelayMs: intEnv('FETCH_DELAY_MS', 180),
+  fetchTimeoutMs: intEnv('FETCH_TIMEOUT_MS', 20000),
+  fetchRetries: intEnv('FETCH_RETRIES', 3),
+  /** 抓取最近多少个年报年度（含期初所需的上一期） */
+  historyYears: intEnv('HISTORY_YEARS', 6),
   adminToken: process.env.ADMIN_TOKEN || '',
-  demoMode: true,
 };

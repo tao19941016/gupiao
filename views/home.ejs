@@ -3,7 +3,7 @@
 
 <section class="hero">
   <div class="hero-copy">
-    <span class="eyebrow">A 股 · 基本面筛选 · 样例数据</span>
+    <span class="eyebrow">A 股 · 基本面筛选 · 真实公开数据</span>
     <h1>先看财报质量，再谈买点</h1>
     <p>
       全站按已确认口径输出：ROE 硬门 → 申万一级行业名额 → 硬门复核 → MACD 规则信号。
@@ -29,14 +29,14 @@
       <div class="status-item">
         <span class="status-label">下次校验</span>
         <strong><%= meta.nextCheckAt ? h.fmtDateTime(meta.nextCheckAt) : '—' %></strong>
-        <small>样例批次固定，校验只做一致性重算</small>
+        <small>新闻每小时、财报/公告每日自动同步</small>
       </div>
     </div>
     <div class="status-row">
       <div class="status-item">
         <span class="status-label">股票池</span>
         <strong><%= data.batch.counts.stocks %> 只</strong>
-        <small><%= meta.industries.length %> 个申万一级行业（样例）</small>
+        <small><%= meta.industries.length %> 个申万一级行业</small>
       </div>
       <div class="status-item">
         <span class="status-label">年报样本</span>
@@ -46,7 +46,7 @@
       <div class="status-item">
         <span class="status-label">新闻</span>
         <strong><%= data.batch.counts.news %> 条</strong>
-        <small>标题 / 摘要 / 外链，无站内正文</small>
+        <small>标题 / 摘要 / 外链，小时级增量</small>
       </div>
     </div>
   </div>
@@ -56,7 +56,7 @@
   <div class="section-head">
     <div>
       <h2>今日漏斗总览</h2>
-      <p class="muted">全 A 样例池 → 五级关卡。行业名额在行业内计算，不做跨行业全局排序。</p>
+      <p class="muted">样本池 → 五级关卡。行业名额在行业内计算，不做跨行业全局排序。</p>
     </div>
     <a class="link-more" href="/recommend">查看逐行业明细 →</a>
   </div>

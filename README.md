@@ -1,25 +1,24 @@
-# A 股资讯与分析（MVP · P0）
+# A 股资讯与分析（第一版真实数据）
 
-股票资讯与分析网站的第一阶段可运行版本：**样例数据 + 规则引擎 + P0 页面**，不接入实时行情或付费数据源。
-全站与所有接口都不含股价、收盘价、成交、换手率、市值、估值倍数、K 线等行情字段。
+A 股基本面资讯与分析网站：**免费公开数据 + SQLite 落库 + ROE 硬门 + 申万一级行业名额 + MACD 规则信号**。
+不需要任何 token，不采购付费数据；全站与所有接口都不含股价、收盘价、成交、换手率、市值、估值倍数、K 线等行情字段。
+
+当前版本已接入真实公开数据，首批覆盖 **50 只股票、7 个申万一级行业**（每行业 10 只的样本设计，实际分类以抓取结果为准），
+用于跑通完整数据链路与漏斗；扩全市场是下一步工作。
 
 ## 快速启动
 
-要求 Node.js ≥ 20（推荐 22）。
+要求 Node.js ≥ 22.5（使用内置 `node:sqlite`）。
 
 ```bash
 npm install
-npm run seed     # 可选：重新生成确定性样例数据（已随仓库提交）
+npm run sync:all   # 可选：首次或需要刷新时抓取真实数据（约 1–2 分钟）
 npm start
 ```
 
 默认监听 `0.0.0.0:3000`，本地预览地址：**http://localhost:3000**
 
-开发模式（文件变更自动重启）：
-
-```bash
-npm run dev
-```
+仓库内附带一份最近同步的 SQLite 快照 `data/app.db`，直接 `npm start` 也能看到完整页面；定时任务会自动增量更新。
 
 运行测试：
 
@@ -27,32 +26,83 @@ npm run dev
 npm test
 ```
 
-当前环境已启动服务，可直接访问：`http://localhost:3000`（端口 3000）。
-
-## 页面范围
+## 页面
 
 | 路径 | 页面 | 说明 |
 | --- | --- | --- |
-| `/` | 首页 | 数据批次与更新时间、全站漏斗总览、最新新闻 / 年报 / 推荐摘要 |
-| `/news` | 财经新闻 | 仅标题、摘要、来源、发布时间、入库时间、外链；支持关键词 / 来源 / 时间筛选 |
-| `/financials` | 财报中心 | 年报口径的扣非归母净利润、平均净资产、ROE 与派生指标；支持筛选、排序、分页 |
+| `/` | 首页 | 数据批次与更新时间、漏斗总览、最新新闻 / 年报 / 推荐摘要 |
+| `/news` | 财经新闻 | 标题、摘要、来源、发布时间、入库时间、外链；小时级增量 |
+| `/financials` | 财报中心 | 年报扣非归母净利润、期初/期末/平均归母净资产、ROE 与派生指标 |
+| `/disclosures` | 业绩公告 | 业绩预告、业绩公告列表与关键字段；日级增量 |
 | `/recommend` | 推荐股票 | 按申万一级行业分组，逐行业展示五级漏斗、淘汰原因与推荐名单 |
-| `/stocks/:code` | 股票详情 | 五年 ROE 逐年值、期初/期末/平均净资产、ROE 硬门判定、TEAM-W1 拆解、推荐理由 / 失败原因、MACD 信号 |
+| `/stocks/:code` | 股票详情 | 五年 ROE 逐年值、净资产、ROE 硬门、TEAM-W1 拆解、推荐理由 / 失败原因、MACD 信号 |
 | `/methodology` | 口径说明 | ROE 公式、评分权重、行业分组与名额、漏斗定义、MACD 参数 |
-| `/data-sources` | 数据来源与更新时间 | 计划数据源、更新频率、授权状态、批次与校验时间 |
+| `/data-sources` | 数据来源与更新时间 | 真实数据源、字段口径、批次、同步状态、覆盖率、缺失字段 |
 | `/disclaimer` | 免责声明 | 仅声明，无反馈渠道 |
 
-P1 的**板块估值**与**业绩预告 / 公告独立页**未实现：
-导航中标记为“P1 规划中”，数据适配层与路由已预留，直接访问返回 404。
+板块估值为 P1，导航中标记“P1”，尚未开放。
 
-## 已实现的产品约束
+## 已接入的数据源（免费、公开、无 token）
 
-- 全站与 API 不返回任何行情字段（价格 / 成交 / 市值 / 估值 / K 线）；服务端出口还有递归字段脱敏作为兜底。
-- 新闻只保留标题、摘要、来源、发布时间、入库时间、外链，不做站内正文。
-- 推荐页只在申万一级行业内排序，禁止跨行业全局排序；每个行业独立展示漏斗：
-  全 A → ROE 硬门 → 行业名额 → 硬门复核 → MACD，并列出每级人数与淘汰原因。
-- 详情页展示五年 ROE 逐年值与期初/期末/平均净资产，不画 K 线，不展示 DIF/DEA 数值。
-- 免责页只有声明，不含任何反馈入口。
+| 数据 | 来源 | 关键字段 / 口径 | 频率 |
+| --- | --- | --- | --- |
+| 年报三大表 | 东方财富 F10 财报接口 | `DEDUCT_PARENT_NETPROFIT`（扣非归母净利润）、`TOTAL_PARENT_EQUITY`（期末归母净资产）、`TOTAL_ASSETS`、`TOTAL_LIABILITIES`、`MONETARYFUNDS`、`NETCASH_OPERATE`、`TOTAL_OPERATE_INCOME`/`OPERATE_INCOME`、`OPERATE_COST` | 每日 |
+| 申万一级行业 | 东方财富 F10 `BOARD_NAME_LEVEL`，抽样用同花顺“所属申万行业”交叉校验 | 首段为申万一级，第二/三段为二/三级 | 每日重取，季度复核 |
+| 财经新闻 | 新浪财经滚动新闻公开接口 | 标题、摘要、来源、发布时间、外链 | 每小时 |
+| 业绩预告 / 公告 | 东方财富公告接口与业绩预告数据中心 | 公告标题/日期/外链；预告类型、报告期、金额区间、同比区间、说明 | 每日 |
+| MACD 信号 | 新浪财经日线公开接口 | 收盘价仅服务端内存计算，落库只保存信号标签、信号日期与计算时间 | 每日 |
+
+**口径约束**
+
+- 只使用年报（`REPORT_DATE` 为 `12-31`）；快报、预告、单季度数据不进入 ROE 硬门或 TEAM-W1。
+- 期初归母净资产 = 同源上一年度期末归母净资产；字段缺失记 `null`，页面显示“—”，不插值、不估算。
+- 扣非归母净利润只取利润表 `DEDUCT_PARENT_NETPROFIT`，不用合并净利润或归母净利润替代。
+- 银行/保险/证券使用东方财富对应的专属报表；银行“现金”取 `CASH_DEPOSIT_PBC`（现金及存放中央银行款项），页面与数据来源页注明。
+- 缺失字段写入 `gaps` 表并在数据来源页展示；同步失败保留上一次成功数据，批次状态记 `partial` / `failed`。
+- 新闻只保存标题、摘要、来源、发布时间、入库时间与外链，不保存正文。
+- 数据库不存任何价格序列；MACD 收盘价只在内存中使用，计算完立即丢弃，接口出口再做一次递归字段脱敏。
+
+## 数据同步
+
+手动命令（与定时任务共用同一套逻辑）：
+
+```bash
+npm run sync:all          # 行业 + 财报 + 新闻 + 公告/预告 + MACD
+npm run sync:news         # 新闻增量
+npm run sync:financials   # 年报三大表
+npm run sync:disclosures  # 业绩预告 + 公告
+npm run sync:industry     # 申万行业分类
+npm run sync:macd         # 仅重算 MACD 信号
+npm run coverage          # 输出覆盖率报告（JSON + 文本）
+npm run refresh           # 仅重读数据库并重建快照，不抓取
+```
+
+服务内定时任务由 `server/jobs/sync-scheduler.js` 执行：
+
+- 新闻：每 `NEWS_INTERVAL_MINUTES`（默认 60）分钟；
+- 财报 / 行业 / 公告 / MACD：每 `DAILY_INTERVAL_MINUTES`（默认 1440）分钟；
+- 每次同步完成后自动重建快照；
+- 可用 `SYNC_JOBS_ENABLED=false` 关闭服务内任务，改用 cron。
+
+cron 示例：
+
+```cron
+0 * * * * cd /srv/gupiao && /usr/bin/npm run sync:news >> /var/log/gupiao-sync.log 2>&1
+30 6 * * * cd /srv/gupiao && /usr/bin/npm run sync:financials && /usr/bin/npm run sync:disclosures && /usr/bin/npm run sync:macd >> /var/log/gupiao-sync.log 2>&1
+```
+
+## 数据库结构（`data/app.db`）
+
+| 表 | 用途 |
+| --- | --- |
+| `stocks` | 股票代码、名称、交易所、申万一级/二级/三级、行业来源与校验时间 |
+| `financial_reports` | 年报原始字段（营收、成本、毛利、扣非归母净利润、期初/期末归母净资产、总资产、总负债、货币资金、经营现金流）、来源、批次、缺失字段 |
+| `news` | 新闻白名单字段 + 批次 |
+| `disclosures` | 业绩预告与公告，含类型、报告期、关键金额/同比区间、外链、批次 |
+| `batches` | 每个数据集的成功/失败/写入条数、错误信息、起止时间 |
+| `gaps` | 缺失字段记录（数据集、字段、原因、批次） |
+| `sync_state` | 各数据集最近成功时间与状态，供定时任务判断是否到期 |
+| `macd_signals` | 仅信号标签、信号日期、计算时间；无价格字段 |
 
 ## 规则口径（已确认，未修改）
 
@@ -87,8 +137,8 @@ ROE = 扣非归母净利润 ÷ ((期初净资产 + 期末净资产) ÷ 2) × 100
 
 ### 行业名额
 
-- 分组：申万一级行业（样例池按行业名称分组）
-- 分母：行业全部 A 股
+- 分组：申万一级行业，分类由公开源抓取
+- 分母：第一版为样本池内该行业股票数；扩全市场后为行业内全部 A 股
 - 名额：`floor(行业样本数 × 10%)`
 - 排序：仅在该行业 ROE 硬门通过者内按 TEAM-W1 得分降序
 - 名额不递补：复核或 MACD 淘汰后的空缺保留
@@ -106,9 +156,17 @@ ROE = 扣非归母净利润 ÷ ((期初净资产 + 期末净资产) ÷ 2) × 100
 | `HOST` | `0.0.0.0` | 监听地址 |
 | `PORT` | `3000` | 监听端口 |
 | `NODE_ENV` | `development` | 运行环境 |
-| `DATA_PROVIDER` | `seed` | 数据源适配器名称，目前仅 `seed` |
-| `SEED_DIR` | `data/seed` | 样例数据目录，支持相对仓库根目录或绝对路径 |
-| `REFRESH_INTERVAL_MINUTES` | `60` | 数据校验 / 重算周期（分钟），`0` 关闭 |
+| `DATA_PROVIDER` | `public` | `public` 真实公开数据；`seed` 离线样例 |
+| `DB_PATH` | `data/app.db` | SQLite 路径 |
+| `SEED_DIR` | `data/seed` | 离线样例目录（仅 seed 模式） |
+| `REFRESH_INTERVAL_MINUTES` | `60` | 快照重读周期（分钟），`0` 关闭 |
+| `SYNC_JOBS_ENABLED` | `true` | 是否启用服务内定时同步 |
+| `NEWS_INTERVAL_MINUTES` | `60` | 新闻任务间隔 |
+| `DAILY_INTERVAL_MINUTES` | `1440` | 财报/行业/公告/MACD 任务间隔 |
+| `FETCH_DELAY_MS` | `180` | 每次抓取请求间隔，限速用 |
+| `FETCH_TIMEOUT_MS` | `20000` | 单次请求超时 |
+| `FETCH_RETRIES` | `3` | 单次请求重试次数 |
+| `HISTORY_YEARS` | `6` | 抓取年报年数（含期初基期） |
 | `ADMIN_TOKEN` | 空 | 手动刷新接口令牌；为空时接口禁用 |
 
 使用 `.env` 文件启动：
@@ -118,82 +176,77 @@ cp .env.example .env
 node --env-file=.env server.js
 ```
 
-## 数据层与样例数据
-
-- 样例批次：`data/seed/meta.json`、`stocks.json`、`news.json`、`macd-series.json`
-- 生成脚本：`scripts/build-seed.mjs`（固定随机种子，可重复生成）
-- 代码段使用未分配的 `699xxx` 段，公司名统一带“样例”，新闻来源标注“（样例）”，避免与真实证券混淆
-- 所有比率（ROE、净利率、毛利率、现金占比、周转率、负债率等）都在运行期由原始年报字段计算，不在数据文件里写死
-- `macd-series.json` 仅用于服务端计算 MACD 信号，计算后立即丢弃，不进入页面、快照或接口
-- 数据源接口位于 `server/data/providers/seed.js`，新数据源实现 `{ name, describe(), fetchSnapshot() }` 并在 `server/data/providers/index.js` 注册即可切换
-
-样例批次为合成数据，**不代表真实上市公司或真实新闻**；数据来源页会明确标注“未接入”。
-
 ## API
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/health` | 健康检查（数据未就绪返回 503） |
-| GET | `/api/meta` | 批次、行业、报告期、最近/下次校验时间、数据源 |
+| GET | `/api/meta` | 批次、行业、报告期、数据源、同步状态、覆盖率 |
 | GET | `/api/overview` | 首页聚合数据 |
 | GET | `/api/news` | 新闻列表，支持 `q` / `source` / `range=all\|24h\|7d\|30d` / `limit` |
 | GET | `/api/financials` | 财报列表，支持 `q` / `industry` / `year` / `sort` / `page` / `pageSize` |
+| GET | `/api/disclosures` | 业绩预告/公告，支持 `kind=announcement\|forecast` / `q` / `limit` |
 | GET | `/api/recommendations` | 按行业分组的漏斗与推荐结果 |
 | GET | `/api/stocks/:code` | 个股财务、评分、漏斗与失败原因 |
 | GET | `/api/methodology` | 规则版本与评分权重 |
-| GET | `/api/data-sources` | 计划数据源、更新任务与批次 |
+| GET | `/api/data-sources` | 数据源、更新任务、批次、缺失字段与覆盖率 |
 | POST | `/api/admin/refresh` | 手动重算，需 `x-admin-token`（配置 `ADMIN_TOKEN` 后启用） |
 
 错误响应统一为 `{ "error": { "code": "...", "message": "..." } }`。
 
-## 刷新与部署
+## 部署
 
-- 服务启动时加载数据源并生成快照；之后按 `REFRESH_INTERVAL_MINUTES` 定时重读、重算，`/api/meta` 与首页展示最近/下次校验时间
-- 刷新失败时保留上次快照，`status` 变为 `stale` 并暴露 `lastError`；前台页面仍可访问，便于排查
-- 命令行校验：`npm run refresh`，失败时退出码非 0，可接入监控
+- 常驻进程：`node server.js`（或 systemd / PM2），`NODE_ENV=production`
+- Docker：`docker build -t gupiao . && docker run -p 3000:3000 -v $(pwd)/data:/app/data gupiao`
+  （挂载 `data` 目录以保留 SQLite 数据与同步状态）
 - 健康检查：`curl -f http://localhost:3000/api/health`
-- Docker：`docker build -t gupiao-mvp . && docker run -p 3000:3000 gupiao-mvp`
-- systemd / 反向代理：以 `node server.js` 作为常驻进程，`PORT` 按需调整；`NODE_ENV=production` 时静态资源缓存 1 小时
-
-cron 示例（每日额外做一次数据校验）：
-
-```cron
-0 7 * * * cd /srv/gupiao && /usr/bin/npm run refresh >> /var/log/gupiao-refresh.log 2>&1
-```
+- 同步失败时服务仍可用：保留上次快照，`/api/meta` 的 `status` 为 `stale` 并暴露 `lastError`
+- 公开接口可能调整字段或限流；如遇到字段变化，`batches.error` 与 `gaps` 表会记录具体原因
 
 ## 目录结构
 
 ```
-server.js                    # 启动入口
-server/app.js                # Express 应用装配
-server/config/rules.js       # 已确认规则常量
-server/config/sources.js     # 计划数据源与更新任务
-server/data/providers/       # 数据源适配器（seed）
-server/data/store.js         # 快照构建、定时刷新、状态管理
-server/services/             # ROE、评分、名额漏斗、MACD、查询
-server/routes/               # 页面路由与 API 路由
-server/lib/sanitize.js       # 出口字段脱敏
-views/                       # EJS 页面模板
-public/css public/js         # 样式与筛选 / 加载态交互
-data/seed/                   # 样例批次
-scripts/build-seed.mjs       # 样例数据生成
-scripts/refresh.mjs          # 命令行校验
-tests/                       # 规则、漏斗、接口与脱敏测试
+server.js                     # 启动入口（含定时同步）
+server/app.js                 # Express 应用装配
+server/config/rules.js        # 已确认规则常量
+server/config/pool.js         # 50 只样本池与申万一级行业顺序
+server/config/sources.js      # 真实数据源、字段口径、更新任务
+server/data/db.js             # node:sqlite 建表与连接
+server/data/repository.js     # 落库、批次、缺失、覆盖率
+server/data/sync.js           # 各数据集同步逻辑
+server/data/sources/          # 东方财富 / 新浪 / HTTP 客户端
+server/data/providers/        # public（SQLite）与 seed（离线）
+server/data/store.js          # 快照构建、定时重读、状态管理
+server/jobs/sync-scheduler.js # 新闻每小时、财报/公告每日
+server/services/              # ROE、评分、名额漏斗、MACD、查询
+server/routes/                # 页面与 API 路由
+server/lib/sanitize.js        # 出口字段脱敏
+views/                        # EJS 页面模板
+scripts/sync.mjs              # 手动同步命令
+scripts/coverage.mjs          # 覆盖率报告
+data/app.db                   # 最近同步快照（可用 sync 刷新）
+data/seed/                    # 离线样例（测试/演示）
+tests/                        # 规则、漏斗、接口、数据映射与脱敏测试
 ```
 
 ## 测试覆盖
 
-`npm test` 覆盖：
+`npm test`（42 项）覆盖：
 
 - ROE 公式、负净资产无效、五项硬门条件
 - TEAM-W1 权重合计与行业内百分位
 - 行业名额取整、漏斗人数自洽、名额内筛选与失败原因
 - MACD 参数、买点窗口、数据不足处理
+- 真实数据映射：银行专属报表、扣非净利润/归母净资产字段、预告与公告映射、新闻去重
+- SQLite 落库 → public provider → 快照的端到端路径、覆盖率统计
 - 所有核心接口 200、新闻字段白名单、无行情字段扫描
-- 页面可访问、详情页字段、免责页无反馈渠道、P1 路径 404
+- 页面可访问、详情页字段、免责页无反馈渠道、板块估值 P1 路径 404
 
 ## 已知边界
 
-- 样例批次固定，定时任务只做“重读 + 重算 + 一致性校验”，不代表真实市场更新
-- 未接入巨潮 / 交易所 / 新闻源 / 申万分类授权数据；接入前不展示估算结果
-- 板块估值与业绩预告 / 公告为 P1，仅有导航占位与数据层扩展点
+- 首批仅 50 只股票、7 个申万一级行业；行业名额分母暂为样本池内该行业股票数，扩全市场后改为全部 A 股。
+- 样本池里银行等金融行业没有“营业成本”概念，毛利率记缺失（该项 TEAM-W1 得 0 分），不构造替代值。
+- 申万行业分类来自东方财富 F10 行业层级，字段本质是公开行业层级；已用同花顺“所属申万行业”抽样交叉校验，但不等同于申万宏源官方授权数据。
+- 新闻、公告、财报接口均为公开页面/接口，可能调整字段、限流或延迟；系统会记录批次错误与缺失，不保证实时性。
+- 板块估值区间为 P1，尚未接入，不展示任何估值结果。
+- 本站为规则演示，不构成投资建议。

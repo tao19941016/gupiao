@@ -6,47 +6,48 @@
     <span class="eyebrow">DATA PROVENANCE</span>
     <h1>数据来源与更新时间</h1>
     <p class="muted">
-      第一阶段不接实时数据源，全部数据来自样例批次。下表列出计划中的数据源、更新频率与授权状态，
-      接入前不会展示任何真实行情或未经验证的数据。
+      当前已接入免费公开数据源：东方财富 F10 财报/行业/公告/预告，新浪财经新闻与日线（日线仅服务端内存计算 MACD）。
+      不需要 token、不采购付费数据；每条记录保留来源、批次、更新时间与缺失标记。
     </p>
   </div>
   <div class="head-meta">
-    <span class="badge badge-amber">样例数据</span>
-    <span class="muted">批次 <%= data.batch.batchId %></span>
+    <span class="badge badge-green"><%= meta.dataModeLabel %></span>
+    <span class="muted">快照批次 <%= data.batch.batchId %></span>
   </div>
 </section>
 
 <section class="section card">
   <div class="section-head compact">
     <div>
-      <h2>当前批次</h2>
-      <p class="muted">批次元数据由数据适配器提供，页面与接口共用同一份。</p>
+      <h2>当前快照</h2>
+      <p class="muted">快照由本地 SQLite 数据重建，页面与接口共用同一份。</p>
     </div>
     <span class="badge <%= meta.status === 'ready' ? 'badge-green' : 'badge-gray' %>">状态：<%= meta.status === 'ready' ? '正常' : (meta.status === 'stale' ? '数据过期，沿用上次快照' : '异常') %></span>
   </div>
   <dl class="summary-list wide">
-    <div><dt>数据源</dt><dd><%= meta.provider.name %>（<%= meta.provider.mode %>）</dd></div>
-    <div><dt>批次号</dt><dd><%= data.batch.batchId %></dd></div>
+    <div><dt>数据模式</dt><dd><%= meta.dataModeLabel %></dd></div>
+    <div><dt>快照批次</dt><dd><%= data.batch.batchId %></dd></div>
     <div><dt>数据截止日</dt><dd><%= data.batch.asOfDate %></dd></div>
-    <div><dt>最近报告期</dt><dd><%= data.latestAnnualYear %> 年年报</dd></div>
-    <div><dt>批次生成时间</dt><dd><%= h.fmtDateTime(data.batch.generatedAt) %></dd></div>
-    <div><dt>批次入库时间</dt><dd><%= h.fmtDateTime(data.batch.ingestedAt) %></dd></div>
-    <div><dt>最近校验时间</dt><dd><%= h.fmtDateTime(data.lastCheckedAt) %></dd></div>
-    <div><dt>下次校验时间</dt><dd><%= data.nextCheckAt ? h.fmtDateTime(data.nextCheckAt) : '定时校验已关闭' %></dd></div>
-    <div><dt>样本数量</dt><dd><%= data.batch.counts.stocks %> 只股票 / <%= data.batch.counts.annualReports %> 份年报 / <%= data.batch.counts.news %> 条新闻</dd></div>
+    <div><dt>最近年报</dt><dd><%= data.latestAnnualYear %> 年年报</dd></div>
+    <div><dt>快照生成</dt><dd><%= h.fmtDateTime(data.batch.generatedAt) %></dd></div>
+    <div><dt>最近一次入库</dt><dd><%= h.fmtDateTime(data.batch.ingestedAt) %></dd></div>
+    <div><dt>最近校验</dt><dd><%= h.fmtDateTime(data.lastCheckedAt) %></dd></div>
+    <div><dt>下次校验</dt><dd><%= data.nextCheckAt ? h.fmtDateTime(data.nextCheckAt) : '定时校验已关闭' %></dd></div>
+    <div><dt>样本覆盖</dt><dd><%= data.counts.pool || 0 %> 只样本 / <%= data.counts.stocks || 0 %> 只有年报 / <%= data.counts.annualReports || 0 %> 份年报</dd></div>
+    <div><dt>新闻与公告</dt><dd><%= data.counts.news || 0 %> 条新闻 / <%= data.counts.announcements || 0 %> 条公告 / <%= data.counts.forecasts || 0 %> 条业绩预告</dd></div>
     <div><dt>批次说明</dt><dd><%= data.batch.note %></dd></div>
   </dl>
   <div class="callout callout-info">
-    样例批次是固定的合成数据，定时任务每小时重新读取并重算，用于验证刷新链路、加载状态与异常处理，
-    不代表真实市场数据更新。
+    新闻每小时增量同步；财报、行业分类、公告/预告与 MACD 信号每日同步。同步失败会保留上一次成功数据，
+    批次状态记为 partial / failed，并记录错误与缺失字段，不做估算补全。
   </div>
 </section>
 
 <section class="section card">
   <div class="section-head compact">
     <div>
-      <h2>计划中的数据源</h2>
-      <p class="muted">全部未接入；接入前需确认授权与字段口径，不采购付费数据。</p>
+      <h2>已接入数据源</h2>
+      <p class="muted">URL、字段口径、更新频率与授权情况在此公开，便于逐项复核。</p>
     </div>
   </div>
   <div class="table-wrap">
@@ -54,19 +55,29 @@
       <thead>
         <tr>
           <th>数据类别</th>
-          <th>计划数据源</th>
-          <th>计划更新频率</th>
-          <th>接入状态</th>
+          <th>数据源与接口</th>
+          <th>关键字段 / 口径</th>
+          <th>更新频率</th>
+          <th>状态</th>
           <th>授权 / 费用</th>
         </tr>
       </thead>
       <tbody>
-        <% data.plannedSources.forEach((source) => { %>
+        <% data.sources.forEach((source) => { %>
           <tr>
             <td><%= source.category %></td>
-            <td class="cell-desc"><%= source.sources %></td>
+            <td class="cell-desc">
+              <strong><%= source.name %></strong>
+              <% source.endpoints.forEach((endpoint) => { %>
+                <small class="cell-note"><%= endpoint %></small>
+              <% }) %>
+            </td>
+            <td class="cell-desc">
+              <%= source.fields %>
+              <small class="cell-note"><%= source.note %></small>
+            </td>
             <td><%= source.frequency %></td>
-            <td><span class="badge <%= source.status.indexOf('未接入') === 0 ? 'badge-gray' : 'badge-amber' %>"><%= source.status %></span></td>
+            <td><span class="badge <%= source.status.includes('已接入') ? 'badge-green' : 'badge-amber' %>"><%= source.status %></span></td>
             <td class="cell-desc"><%= source.license %></td>
           </tr>
         <% }) %>
@@ -78,21 +89,139 @@
 <section class="section card">
   <div class="section-head compact">
     <div>
+      <h2>最近同步批次</h2>
+      <p class="muted">每个数据集独立批次，记录成功/失败条数、写入条数与错误信息。</p>
+    </div>
+    <span class="badge badge-blue"><%= data.batches.length %> 个数据集</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>数据集</th>
+          <th>批次号</th>
+          <th>状态</th>
+          <th class="num">处理 / 成功 / 失败</th>
+          <th class="num">新增 / 更新</th>
+          <th>完成时间</th>
+          <th>错误</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (data.batches.length === 0) { %>
+          <tr><td colspan="7" class="empty-cell">尚未执行同步；运行 <code>npm run sync:all</code> 后写入批次。</td></tr>
+        <% } %>
+        <% data.batches.forEach((batch) => { %>
+          <tr>
+            <td><%= batch.kind %></td>
+            <td class="cell-desc"><code><%= batch.id %></code></td>
+            <td>
+              <span class="badge <%= batch.status === 'success' ? 'badge-green' : batch.status === 'partial' ? 'badge-amber' : 'badge-red' %>"><%= batch.status %></span>
+            </td>
+            <td class="num"><%= batch.total %> / <%= batch.success %> / <%= batch.failed %></td>
+            <td class="num"><%= batch.inserted %> / <%= batch.updated %></td>
+            <td class="nowrap"><%= h.fmtDateTime(batch.finishedAt) %></td>
+            <td class="cell-desc"><%= batch.error || '—' %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<% if (data.coverage) { %>
+<section class="section card">
+  <div class="section-head compact">
+    <div>
+      <h2>小池覆盖率</h2>
+      <p class="muted">
+        样本池 <%= data.coverage.poolSize %> 只：<%= data.coverage.stocksWithIndustry %> 只取得申万一级行业，
+        <%= data.coverage.stocksWithReports %> 只有年报，
+        <%= data.coverage.stocksWithFiveCompleteYears %> 只具备 5 个完整可计算年度。
+      </p>
+    </div>
+    <span class="badge badge-blue"><%= data.coverage.reports %> 份年报</span>
+  </div>
+  <details class="funnel-detail" open>
+    <summary>查看逐只股票覆盖情况</summary>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>股票</th>
+            <th>申万一级行业</th>
+            <th class="num">年报数</th>
+            <th>年度范围</th>
+            <th class="num">完整年度</th>
+            <th>最新年报缺失字段</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% data.coverage.perStock.forEach((row) => { %>
+            <tr>
+              <td><a class="stock-link" href="/stocks/<%= row.code %>"><%= row.name %></a><span class="code"><%= row.code %></span></td>
+              <td><%= row.industry || '未分类' %></td>
+              <td class="num"><%= row.years %></td>
+              <td><%= row.yearRange %></td>
+              <td class="num"><%= row.completeYears %> / 5</td>
+              <td class="cell-desc"><%= row.missingFields && row.missingFields.length ? row.missingFields.join('、') : '无' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+<% } %>
+
+<section class="section card">
+  <div class="section-head compact">
+    <div>
+      <h2>缺失字段记录</h2>
+      <p class="muted">数据源未提供的字段逐条记录，不在计算时插值或补造。</p>
+    </div>
+    <span class="badge <%= data.gaps.length ? 'badge-amber' : 'badge-green' %>"><%= data.gaps.length %> 类缺失</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>数据集</th><th>字段</th><th class="num">记录数</th><th>最近记录时间</th></tr>
+      </thead>
+      <tbody>
+        <% if (data.gaps.length === 0) { %>
+          <tr><td colspan="4" class="empty-cell">当前没有缺失字段记录。</td></tr>
+        <% } %>
+        <% data.gaps.forEach((gap) => { %>
+          <tr>
+            <td><%= gap.dataset %></td>
+            <td><%= gap.field || '—' %></td>
+            <td class="num"><%= gap.count %></td>
+            <td class="nowrap"><%= h.fmtDateTime(gap.lastAt) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section card">
+  <div class="section-head compact">
+    <div>
       <h2>更新任务</h2>
-      <p class="muted">小时级任务已预留，当前执行的是样例批次一致性校验。</p>
+      <p class="muted">服务内定时任务与手动命令共用同一套同步逻辑。</p>
     </div>
   </div>
   <div class="table-wrap">
     <table class="data-table">
       <thead>
-        <tr><th>任务</th><th>频率</th><th>执行方</th><th>状态</th></tr>
+        <tr><th>任务</th><th>频率</th><th>数据源</th><th>状态</th></tr>
       </thead>
       <tbody>
         <% data.updateSchedule.forEach((task) => { %>
           <tr>
             <td><%= task.task %></td>
             <td><%= task.frequency %></td>
-            <td><%= task.owner %></td>
+            <td class="cell-desc"><%= task.source %></td>
             <td><%= task.status %></td>
           </tr>
         <% }) %>
@@ -102,15 +231,17 @@
 </section>
 
 <section class="section card">
-  <h2>数据可用性说明</h2>
+  <h2>数据可用性与限制</h2>
   <ul class="bullet-list">
-    <li>每份年报都保留来源批次；计算只使用年报字段，不使用快报、预告或单季度数据。</li>
-    <li>P1 的板块估值与业绩预告 / 公告页面尚未开放，导航中标记为“P1”，不会返回估算结果。</li>
-    <li>若后续接入出现字段缺失，页面会显示“—”，并在个股详情页列出无效年份与原因，不做插值或补造。</li>
+    <li>每份年报保留来源批次；ROE 只使用年报字段，不使用快报、预告或单季度数据。</li>
+    <li>扣非归母净利润取利润表 DEDUCT_PARENT_NETPROFIT；归母净资产取资产负债表 TOTAL_PARENT_EQUITY；期初 = 同源上一年度期末。</li>
+    <li>申万一级行业来自东方财富 F10 行业层级首段，抽样股票用同花顺“所属申万行业”交叉校验；分类缺失归入“未分类”，不推断。</li>
     <li>新闻只保存标题、摘要、来源、发布时间、入库时间与外链，不保存站内正文。</li>
+    <li>MACD 使用公开日线收盘价在服务端内存计算，只落库信号标签与日期，数据库与接口均无价格字段。</li>
+    <li>P1 的板块估值区间尚未开放，不返回任何估算结果。</li>
   </ul>
   <div class="callout callout-warn">
-    本站为技术演示，不构成投资建议；样例公司、代码与新闻均为虚构。
+    公开接口可能调整字段或限流；同步失败时保留上一次成功快照，并在本页展示批次错误与缺失状态。本站不构成投资建议。
   </div>
 </section>
 

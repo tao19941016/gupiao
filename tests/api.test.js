@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.js';
+import { createSeedProvider } from '../server/data/providers/seed.js';
+import { config } from '../server/config/index.js';
 import { findForbiddenFields } from '../server/lib/sanitize.js';
 import { NEWS_FIELDS } from '../server/config/rules.js';
 
+// API/页面测试使用离线样例 provider，避免测试依赖外网与本地数据库内容。
 const { app, store } = await createApp({
+  provider: createSeedProvider({ ...config, name: 'seed' }),
   refreshIntervalMinutes: 0,
   logger: { error() {}, log() {}, warn() {} },
 });
@@ -29,6 +33,7 @@ test('核心接口返回 200 且不含行情字段', async () => {
     '/api/overview',
     '/api/news',
     '/api/financials',
+    '/api/disclosures',
     '/api/recommendations',
     '/api/stocks/699026',
     '/api/methodology',
@@ -65,18 +70,26 @@ test('推荐接口按行业分组且漏斗人数自洽', async () => {
   }
 });
 
-test('未知股票返回 404，P1 页面暂不开放', async () => {
+test('未知股票返回 404，板块估值 P1 页面仍不开放', async () => {
   assert.equal((await getJson('/api/stocks/000000')).response.status, 404);
-  for (const pathname of ['/sectors', '/disclosures']) {
-    const response = await fetch(base + pathname);
-    assert.equal(response.status, 404, pathname);
-  }
+  assert.equal((await fetch(base + '/sectors')).status, 404);
+  assert.equal((await fetch(base + '/disclosures')).status, 200);
+});
+
+test('业绩预告/公告接口返回分组计数且不含行情字段', async () => {
+  const { body } = await getJson('/api/disclosures?limit=5');
+  assert.ok(Object.prototype.hasOwnProperty.call(body, 'counts'));
+  assert.ok(Object.prototype.hasOwnProperty.call(body.counts, 'announcement'));
+  assert.ok(Object.prototype.hasOwnProperty.call(body.counts, 'forecast'));
+  assert.ok(Array.isArray(body.items));
+  assert.deepEqual(findForbiddenFields(body), []);
+  assert.equal((await getJson('/api/disclosures?kind=other')).response.status, 400);
 });
 
 test('页面可访问，详情页包含五年 ROE 与净资产字段', async () => {
   const { body } = await getJson('/api/recommendations');
   const code = body.groups.flatMap((group) => group.picks)[0].code;
-  const pages = ['/', '/news', '/financials', '/recommend', '/methodology', '/data-sources', '/disclaimer', `/stocks/${code}`];
+  const pages = ['/', '/news', '/financials', '/recommend', '/disclosures', '/methodology', '/data-sources', '/disclaimer', `/stocks/${code}`];
   for (const pathname of pages) {
     const response = await fetch(base + pathname);
     assert.equal(response.status, 200, pathname);

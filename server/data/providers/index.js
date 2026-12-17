@@ -1,13 +1,15 @@
 import { createSeedProvider } from './seed.js';
+import { createPublicProvider } from './public.js';
 
 /**
- * Provider 注册表。新增真实数据源时：
- * 1. 在 providers/ 下实现 { name, describe, fetchSnapshot }；
- * 2. 在此处注册，并通过环境变量 DATA_PROVIDER 切换；
- * 3. 确保 provider 不返回价格/成交/市值等行情字段。
+ * Provider 注册表：
+ * - public：真实公开数据（SQLite 落库），默认；
+ * - seed：第一阶段样例数据，保留用于离线演示与测试。
+ * 新增数据源时实现 { name, describe, fetchSnapshot } 并在此注册。
  */
 const REGISTRY = {
   seed: createSeedProvider,
+  public: createPublicProvider,
 };
 
 export function createProvider(name, config) {

@@ -1,5 +1,5 @@
 import { RULES_VERSION, SCORE_WEIGHTS } from '../config/rules.js';
-import { PLANNED_SOURCES, UPDATE_SCHEDULE } from '../config/sources.js';
+import { ACTUAL_SOURCES, PLANNED_SOURCES, SYNC_SCHEDULE } from '../config/sources.js';
 import { filterNews, newsReferenceTime } from './news.js';
 
 const SORTS = {
@@ -106,6 +106,37 @@ export function createQueries(store) {
     };
   }
 
+  function disclosures({ kind = '', q = '', limit = 120 } = {}) {
+    const snap = snapshot();
+    const keyword = q.trim().toLowerCase();
+    const all = snap.disclosures || [];
+    const filtered = all.filter((item) => {
+      if (kind && item.kind !== kind) return false;
+      if (
+        keyword &&
+        !`${item.code || ''}${item.name || ''}${item.title || ''}${item.summary || ''}${item.noticeType || ''}`
+          .toLowerCase()
+          .includes(keyword)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    const byKind = {
+      announcement: all.filter((item) => item.kind === 'announcement').length,
+      forecast: all.filter((item) => item.kind === 'forecast').length,
+    };
+    return {
+      items: filtered.slice(0, Math.max(1, Math.min(Number(limit) || 120, 400))),
+      total: filtered.length,
+      overallTotal: all.length,
+      counts: byKind,
+      kind,
+      q,
+      fetchedAt: all.reduce((latest, item) => (item.fetchedAt > (latest || '') ? item.fetchedAt : latest), null),
+    };
+  }
+
   function recommendations() {
     const snap = snapshot();
     const summarize = (member) => ({
@@ -188,7 +219,9 @@ export function createQueries(store) {
       news: latestNews,
       newsReferenceTime: referenceTime,
       recentReports,
+      latestDisclosures: (snap.disclosures || []).slice(0, 5),
       batch: snap.batch,
+      counts: snap.batch.counts || {},
       latestAnnualYear: snap.latestAnnualYear,
       weights: SCORE_WEIGHTS,
     };
@@ -206,15 +239,22 @@ export function createQueries(store) {
   function dataSources() {
     const snap = snapshot();
     const state = store.getState();
+    const batch = snap.batch;
     return {
+      sources: ACTUAL_SOURCES,
       plannedSources: PLANNED_SOURCES,
-      updateSchedule: UPDATE_SCHEDULE,
-      batch: snap.batch,
+      updateSchedule: SYNC_SCHEDULE,
+      batch,
+      counts: batch.counts || {},
       lastCheckedAt: state.lastCheckedAt,
       nextCheckAt: state.nextCheckAt,
       latestAnnualYear: snap.latestAnnualYear,
+      batches: batch.sourceBatches || [],
+      syncState: batch.syncState || {},
+      gaps: batch.gaps || [],
+      coverage: batch.coverage || null,
     };
   }
 
-  return { meta, news, financialRows, recommendations, stock, overview, methodology, dataSources };
+  return { meta, news, disclosures, financialRows, recommendations, stock, overview, methodology, dataSources };
 }

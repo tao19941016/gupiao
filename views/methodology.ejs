@@ -124,7 +124,7 @@
 <section class="section card" id="quota">
   <h2>四、行业分组与名额</h2>
   <ul class="bullet-list">
-    <li>分组标准：<%= quotaRule.industryStandard %>。当前样例池包含 <%= meta.industries.join('、') %>。</li>
+    <li>分组标准：<%= quotaRule.industryStandard %>。当前样本池包含 <%= meta.industries.join('、') %>；行业来自公开源抓取，不手工指定。</li>
     <li>分母：<%= quotaRule.denominator %>。</li>
     <li>名额：行业样本数 × <%= (quotaRule.topRatio * 100).toFixed(0) %>，<%= quotaRule.rounding %>。</li>
     <li>排序：<%= quotaRule.ranking %>。</li>
@@ -142,7 +142,7 @@
   <ol class="pipeline-list">
     <li>
       <strong>全 A 样本</strong>
-      <span>该申万一级行业内全部 A 股数量，作为行业名额的分母；样例阶段为样例池内该行业股票数。</span>
+      <span>该申万一级行业内全部 A 股数量，作为行业名额的分母；第一版为样本池内该行业股票数，扩全市场后自动改为全部 A 股。</span>
     </li>
     <li>
       <strong>ROE 硬门</strong>
@@ -184,6 +184,7 @@
         <li>仅三种展示状态：买点 / 多头（非新买点）/ 无买点。</li>
         <li>信号日期可以展示，但 DIF、DEA、柱值、收盘价一律不展示。</li>
         <li>信号为机械规则输出，不预测收益，不构成投资建议。</li>
+        <li>收盘价序列来自公开日线接口，仅在服务端内存中计算，计算完成即丢弃，不落库、不返回。</li>
       </ul>
     </div>
   </div>
@@ -194,10 +195,10 @@
   <dl class="summary-list wide">
     <div><dt>规则版本</dt><dd><%= rulesVersion %></dd></div>
     <div><dt>数据批次</dt><dd><%= meta.batch.batchId %></dd></div>
-    <div><dt>数据模式</dt><dd><%= meta.batch.dataModeLabel %>（未接入实时数据源）</dd></div>
+    <div><dt>数据模式</dt><dd><%= meta.batch.dataModeLabel %></dd></div>
     <div><dt>最近报告期</dt><dd><%= meta.latestAnnualYear %> 年年报</dd></div>
     <div><dt>最近校验</dt><dd><%= h.fmtDateTime(meta.lastCheckedAt) %></dd></div>
-    <div><dt>股票池</dt><dd><%= meta.batch.counts.stocks %> 只样例股票 / <%= meta.batch.counts.annualReports %> 份年报</dd></div>
+    <div><dt>样本与数据</dt><dd><%= meta.batch.counts.stocks %> 只有年报 / <%= meta.batch.counts.annualReports %> 份年报 / <%= meta.batch.counts.news %> 条新闻</dd></div>
   </dl>
   <div class="callout callout-warn">
     已确认规则不做修改：ROE 阈值、TEAM-W1 权重、行业名额比例、MACD 参数均按上表执行。

@@ -6,12 +6,13 @@
     <span class="eyebrow">FINANCIALS</span>
     <h1>财报中心</h1>
     <p class="muted">
-      年报口径的扣非归母净利润、期初/期末/平均净资产与派生指标。所有指标由原始字段现算，
-      数据来自样例批次 <%= data.batch ? data.batch.batchId : meta.batch.batchId %>。
+      年报口径的扣非归母净利润、期初/期末/平均归母净资产与派生指标。所有指标由原始字段现算，
+      数据来自东方财富公开 F10 财报接口，当前快照批次 <%= meta.batch.batchId %>。
     </p>
   </div>
   <div class="head-meta">
     <span class="badge badge-blue">共 <%= data.total %> 条</span>
+    <span class="badge badge-green"><%= meta.dataModeLabel %></span>
     <span class="muted">最近报告期 <%= meta.latestAnnualYear %> 年</span>
   </div>
 </section>
@@ -67,6 +68,8 @@
         <th>行业</th>
         <th>报告期</th>
         <th class="num">扣非归母净利润</th>
+        <th class="num">期初归母净资产</th>
+        <th class="num">期末归母净资产</th>
         <th class="num">平均净资产</th>
         <th class="num">ROE</th>
         <th class="num">净利率</th>
@@ -84,6 +87,8 @@
           <td><%= row.industry %></td>
           <td class="nowrap"><%= row.year %> 年<small class="cell-note"><%= row.reportType %></small></td>
           <td class="num"><%= h.fmtYi(row.deductedNetProfit) %></td>
+          <td class="num"><%= h.fmtYi(row.equityBegin) %></td>
+          <td class="num"><%= h.fmtYi(row.equityEnd) %></td>
           <td class="num"><%= h.fmtYi(row.avgEquity) %></td>
           <td class="num strong"><%= h.fmtPct(row.roe, 2) %></td>
           <td class="num"><%= h.fmtPct(row.netMargin) %></td>
@@ -111,22 +116,24 @@
   <a class="page-link <%= data.page >= data.totalPages ? 'is-disabled' : '' %>" href="<%= pageParams(Math.min(data.totalPages, data.page + 1)) %>">下一页</a>
 </nav>
 
-<section class="section card p1-reserved">
+<section class="section card">
   <div class="p1-head">
     <div>
       <h2>业绩预告与业绩公告</h2>
-      <p class="muted">独立页面属 P1 范围，本阶段不展示具体内容。</p>
+      <p class="muted">已接入日级增量数据，独立页面展示业绩预告与公告列表。</p>
     </div>
-    <span class="badge badge-amber">P1 规划中</span>
+    <a class="btn btn-ghost" href="/disclosures">查看业绩公告 →</a>
   </div>
   <p>
-    导航入口与数据适配接口已预留：接入后在数据层新增预告/公告数据源，
-    复用本页的批次、更新时间和缺失数据处理机制；不接入前不展示任何推测数据。
+    预告与公告只做列表与关键字段展示，不进入 ROE 硬门和 TEAM-W1 评分；
+    未审计数据不会被当作年报结论使用。
   </p>
 </section>
 
 <div class="callout callout-info">
-  财报数据以年报为准；业绩快报、预告等未经审计数据不进入 ROE 硬门计算。页面不展示股价、市值、成交等行情字段。
+  数据口径：扣非归母净利润取利润表 DEDUCT_PARENT_NETPROFIT；期末归母净资产取资产负债表 TOTAL_PARENT_EQUITY；
+  期初归母净资产 = 同源上一年度期末归母净资产。只使用年报，不使用快报、预告或单季度数据。
+  字段缺失显示“—”，不做插值。页面不展示股价、市值、成交等行情字段。
 </div>
 
 <%- include('partials/footer') %>

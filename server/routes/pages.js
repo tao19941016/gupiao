@@ -11,15 +11,13 @@ const NAV_ITEMS = [
   { key: 'home', label: '首页', href: '/' },
   { key: 'news', label: '财经新闻', href: '/news' },
   { key: 'financials', label: '财报中心', href: '/financials' },
+  { key: 'disclosures', label: '业绩公告', href: '/disclosures' },
   { key: 'recommend', label: '推荐股票', href: '/recommend' },
   { key: 'sources', label: '数据来源', href: '/data-sources' },
   { key: 'methodology', label: '口径说明', href: '/methodology' },
 ];
 
-const P1_ITEMS = [
-  { label: '板块估值', note: 'P1 规划中' },
-  { label: '业绩预告 / 公告', note: 'P1 规划中' },
-];
+const P1_ITEMS = [{ label: '板块估值', note: 'P1 规划中，暂不开放' }];
 
 export function createPagesRouter({ queries }) {
   const router = express.Router();
@@ -72,6 +70,16 @@ export function createPagesRouter({ queries }) {
 
   router.get('/recommend', (req, res) => {
     render(res, 'recommend', { active: 'recommend', data: queries.recommendations() });
+  });
+
+  router.get('/disclosures', (req, res) => {
+    const kind = ['announcement', 'forecast'].includes(String(req.query.kind)) ? String(req.query.kind) : '';
+    const q = String(req.query.q || '');
+    render(res, 'disclosures', {
+      active: 'disclosures',
+      query: { kind, q },
+      data: queries.disclosures({ kind, q }),
+    });
   });
 
   router.get('/stocks/:code', (req, res, next) => {

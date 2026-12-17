@@ -12,12 +12,14 @@ export function enrichStock(rawStock, series = [], latestAnnualYear) {
   const years = deriveYears(rawStock.years);
   const roeGate = evaluateRoeGate(years);
   const latest = years[years.length - 1] || null;
-  const macd = detectMacdSignal(series, MACD_RULE);
+  // public provider 直接提供已计算的 MACD 信号（不含收盘价/序列）；
+  // seed provider 仍在内存中用合成序列计算，计算完即丢弃。
+  const macd = rawStock.macd || detectMacdSignal(series, MACD_RULE);
   const stock = {
     code: rawStock.code,
     name: rawStock.name,
     industry: rawStock.industry,
-    listedBoard: rawStock.listedBoard || 'A 股（样例）',
+    listedBoard: rawStock.listedBoard || 'A 股',
     years,
     latestYear: latest?.year ?? null,
     latestMetrics: latest
@@ -59,6 +61,28 @@ export function buildSnapshot(raw, providerInfo) {
       category: item.category || '资讯',
     }))
     .sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
+  const disclosures = [...(raw.disclosures || [])]
+    .map((item) => ({
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      kind: item.kind,
+      noticeType: item.noticeType,
+      title: item.title,
+      summary: item.summary,
+      noticeDate: item.noticeDate,
+      reportDate: item.reportDate,
+      url: item.url,
+      source: item.source,
+      metric: item.metric,
+      amountLower: item.amountLower,
+      amountUpper: item.amountUpper,
+      changeLower: item.changeLower,
+      changeUpper: item.changeUpper,
+      isLatest: item.isLatest,
+      fetchedAt: item.fetchedAt,
+    }))
+    .sort((a, b) => String(b.noticeDate || '').localeCompare(String(a.noticeDate || '')));
 
   return {
     batch: {
@@ -69,6 +93,7 @@ export function buildSnapshot(raw, providerInfo) {
     },
     stocks,
     news,
+    disclosures,
     newsSources: [...new Set(news.map((item) => item.source))].sort(),
     recommendations,
     latestAnnualYear,
