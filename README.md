@@ -40,8 +40,9 @@ npm test
 | `/methodology` | 口径说明 | ROE 公式、评分权重、行业分组与名额、漏斗定义、MACD 参数 |
 | `/data-sources` | 数据来源与更新时间 | 真实数据源、字段口径、批次、同步状态、覆盖率、缺失字段 |
 | `/disclaimer` | 免责声明 | 仅声明，无反馈渠道 |
+| `/sectors` | 板块估值 | P1 占位页，未接入数据，不展示任何估值结果 |
 
-板块估值为 P1，导航中标记“P1”，尚未开放。
+静态站（GitHub Pages）额外提供 `stock.html?code=600519` 形式的个股详情页，见“静态站与 GitHub Pages”一节。
 
 ## 已接入的数据源（免费、公开、无 token）
 
@@ -94,6 +95,60 @@ cron 示例：
 0 * * * * cd /srv/gupiao && /usr/bin/npm run sync:news >> /var/log/gupiao-sync.log 2>&1
 30 6 * * * cd /srv/gupiao && /usr/bin/npm run sync:financials && /usr/bin/npm run sync:disclosures && /usr/bin/npm run sync:macd >> /var/log/gupiao-sync.log 2>&1
 ```
+
+## 静态站与 GitHub Pages
+
+`npm run build:static` 把现有 Express 页面导出为纯静态站，输出到 `dist/`（已在 `.gitignore` 中忽略）：
+
+```bash
+npm run build:static                      # 本地根路径构建（base=/）
+SITE_BASE_PATH=/gupiao npm run build:static   # GitHub Pages 项目站，base=/gupiao
+npx serve dist                            # 本地预览（node 可用：python3 -m http.server 3100 -d dist）
+```
+
+产物结构：
+
+```
+dist/index.html                  首页
+dist/news/index.html             财经新闻
+dist/financials/index.html       财报中心
+dist/disclosures/index.html      业绩预告与公告
+dist/recommend/index.html        推荐股票（按申万一级行业分组）
+dist/methodology/index.html      口径说明
+dist/data-sources/index.html     数据来源与更新时间
+dist/disclaimer/index.html       免责声明
+dist/sectors/index.html          板块估值占位页
+dist/stock.html?code=xxx        个股详情壳（客户端读取 JSON 渲染）
+dist/data/meta.json              批次、基准日、构建时间
+dist/data/news.json              新闻快照
+dist/data/financials.json        财报快照（全部年度，页面内筛选/排序/分页）
+dist/data/disclosures.json       预告与公告快照
+dist/data/stocks/<code>.json     逐只股票详情快照（5,581 份）
+dist/data/build-summary.json     构建耗时、文件数、体积
+dist/404.html  dist/.nojekyll
+```
+
+- 数据以**构建时快照**为准，页面顶部固定展示“静态快照 · 数据基准日 · 数据更新时间 · 构建时间 · 批次”。
+- 筛选、排序、分页、分组全部在浏览器内完成：`public/js/static-data.js` 覆写 `window.fetch`，把 `/api/news`、`/api/financials`、`/api/disclosures` 映射到 `data/*.json` 并在本地复现同样的过滤、排序与分页规则（财报默认同样只取各股最新年报）。
+- 股票详情不预渲染 5,581 个 HTML，而是 `stock.html?code=xxx` + `data/stocks/<code>.json`；推荐名单内每只股票可直接打开，任意其他代码也可按代码查询，无效代码显示“未找到该股票”。
+- 静态 JSON 仍走同一份出口脱敏（`stripForbiddenFields`），不含股价、收盘价、成交、市值、估值倍数与 DIF/DEA 数值。
+- 实测构建：约 5 秒，产物约 32 MB，5,601 个文件。
+- 本地 Express 预览不受影响：`npm start` 仍走实时 API；静态站只是同一套模板与查询逻辑的导出。
+
+### 自动发布（`.github/workflows/deploy.yml`）
+
+使用 GitHub 官方 Pages 部署方式（`configure-pages` → `upload-pages-artifact` → `deploy-pages`），权限仅 `contents: read`、`pages: write`、`id-token: write`：
+
+| 触发 | 时间（UTC） | 动作 |
+| --- | --- | --- |
+| `schedule` | 每小时第 5 分钟 | `npm run sync:news` 后重建并发布 |
+| `schedule` | 每天 21:30（北京时间 05:30） | 新闻 + 股票列表 + 行业 + 财报 + 公告/预告 + MACD，然后重建发布 |
+| `push main` | 每次推送 | 用仓库内 `data/app.db` 快照重建并发布 |
+| `workflow_dispatch` | 手动 | 可选 `auto` / `news` / `daily` / `full` |
+
+- SQLite 快照通过 `actions/cache` 在运行之间传递（`data/app.db*`），避免每次全量抓取；`daily` 任务为增量模式。
+- Pages 源选择 **GitHub Actions**；项目站公开地址为 `https://<owner>.github.io/gupiao/`。
+- GitHub 计划任务在高峰期可能延迟数分钟到数十分钟，属平台行为。
 
 ## 数据库结构（`data/app.db`）
 
@@ -250,7 +305,7 @@ tests/                        # 规则、漏斗、接口、数据映射与脱敏
 - 真实数据映射：银行专属报表、扣非净利润/归母净资产字段、预告与公告映射、新闻去重
 - SQLite 落库 → public provider → 快照的端到端路径、覆盖率统计
 - 所有核心接口 200、新闻字段白名单、无行情字段扫描
-- 页面可访问、详情页字段、免责页无反馈渠道、板块估值 P1 路径 404
+- 页面可访问、详情页字段、免责页无反馈渠道、板块估值占位页
 
 ## 已知边界
 

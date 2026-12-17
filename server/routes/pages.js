@@ -7,7 +7,7 @@ import {
   SCORE_WEIGHTS,
 } from '../config/rules.js';
 
-const NAV_ITEMS = [
+export const NAV_ITEMS = [
   { key: 'home', label: '首页', href: '/' },
   { key: 'news', label: '财经新闻', href: '/news' },
   { key: 'financials', label: '财报中心', href: '/financials' },
@@ -17,7 +17,7 @@ const NAV_ITEMS = [
   { key: 'methodology', label: '口径说明', href: '/methodology' },
 ];
 
-const P1_ITEMS = [{ label: '板块估值', note: 'P1 规划中，暂不开放' }];
+export const P1_ITEMS = [{ key: 'sectors', label: '板块估值', href: '/sectors', note: 'P1 占位页' }];
 
 export function createPagesRouter({ queries }) {
   const router = express.Router();
@@ -103,6 +103,10 @@ export function createPagesRouter({ queries }) {
 
   router.get('/disclaimer', (req, res) => {
     render(res, 'disclaimer', { active: 'disclaimer' });
+  });
+
+  router.get('/sectors', (req, res) => {
+    render(res, 'sectors', { active: 'sectors' });
   });
 
   router.use((req, res) => {

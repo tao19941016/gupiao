@@ -1,0 +1,11 @@
+<%- include('partials/head', { pageTitle: '股票详情' }) %>
+<%- include('partials/nav', { active: 'recommend' }) %>
+
+<main class="wrap page">
+  <div id="static-stock">
+    <div class="static-loading">正在加载股票详情…</div>
+  </div>
+</main>
+
+<script defer src="/js/static-stock.js"></script>
+<%- include('partials/footer') %>

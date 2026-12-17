@@ -12,9 +12,9 @@
         <a class="nav-link <%= active === item.key ? 'is-active' : '' %>" href="<%= item.href %>"><%= item.label %></a>
       <% }) %>
       <% p1Items.forEach((item) => { %>
-        <span class="nav-link is-disabled" aria-disabled="true" title="<%= item.note %>">
+        <a class="nav-link <%= active === item.key ? 'is-active' : '' %>" href="<%= item.href %>" title="<%= item.note %>">
           <%= item.label %><em class="nav-badge">P1</em>
-        </span>
+        </a>
       <% }) %>
       <a class="nav-link <%= active === 'disclaimer' ? 'is-active' : '' %>" href="/disclaimer">免责声明</a>
     </nav>

@@ -415,3 +415,20 @@ code { font-family: var(--mono); }
   .industry-group { padding: 16px; }
   .data-table { font-size: 12px; min-width: 620px; }
 }
+
+/* 静态站：构建基准日提示与加载状态 */
+.static-baseline {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border: 1px dashed #b8c6d8;
+  border-radius: 8px;
+  background: #f3f7fc;
+  color: #3d526b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.static-loading {
+  padding: 48px 16px;
+  text-align: center;
+  color: #53657d;
+}

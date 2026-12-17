@@ -1,0 +1,128 @@
+name: Deploy static site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # 每小时第 5 分钟：同步新闻并重建发布（UTC）
+    - cron: '5 * * * *'
+    # 每天 21:30 UTC（北京时间 05:30）：同步财报、行业、公告、预告与 MACD
+    - cron: '30 21 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '同步模式'
+        required: false
+        default: auto
+        type: choice
+        options:
+          - auto
+          - news
+          - daily
+          - full
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Restore SQLite snapshot cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/app.db
+            data/app.db-wal
+            data/app.db-shm
+          key: gupiao-db-${{ github.run_id }}
+          restore-keys: |
+            gupiao-db-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve sync mode
+        id: mode
+        shell: bash
+        run: |
+          MODE="${{ github.event.inputs.mode || 'auto' }}"
+          if [ "${{ github.event.schedule }}" = "30 21 * * *" ]; then
+            MODE="daily"
+          fi
+          if [ "$MODE" = "auto" ]; then
+            MODE="news"
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "Resolved sync mode: $MODE"
+
+      - name: Sync news
+        if: steps.mode.outputs.mode == 'news' || steps.mode.outputs.mode == 'daily' || steps.mode.outputs.mode == 'full'
+        run: npm run sync:news
+
+      - name: Sync daily datasets
+        if: steps.mode.outputs.mode == 'daily'
+        run: |
+          npm run sync:universe
+          npm run sync:industry
+          npm run sync:financials
+          npm run sync:disclosures
+          npm run sync:macd
+
+      - name: Sync full datasets
+        if: steps.mode.outputs.mode == 'full'
+        run: npm run sync:all -- --mode=full
+
+      - name: Save SQLite snapshot cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/app.db
+            data/app.db-wal
+            data/app.db-shm
+          key: gupiao-db-${{ github.run_id }}
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Build static site
+        env:
+          SITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          UNIVERSE_MODE: full
+          DATA_PROVIDER: public
+        run: npm run build:static
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

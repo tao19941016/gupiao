@@ -72,7 +72,7 @@ test('推荐接口按行业分组且漏斗人数自洽', async () => {
 
 test('未知股票返回 404，板块估值 P1 页面仍不开放', async () => {
   assert.equal((await getJson('/api/stocks/000000')).response.status, 404);
-  assert.equal((await fetch(base + '/sectors')).status, 404);
+  assert.equal((await fetch(base + '/sectors')).status, 200);
   assert.equal((await fetch(base + '/disclosures')).status, 200);
 });
 
@@ -89,7 +89,7 @@ test('业绩预告/公告接口返回分组计数且不含行情字段', async (
 test('页面可访问，详情页包含五年 ROE 与净资产字段', async () => {
   const { body } = await getJson('/api/recommendations');
   const code = body.groups.flatMap((group) => group.picks)[0].code;
-  const pages = ['/', '/news', '/financials', '/recommend', '/disclosures', '/methodology', '/data-sources', '/disclaimer', `/stocks/${code}`];
+  const pages = ['/', '/news', '/financials', '/recommend', '/disclosures', '/methodology', '/data-sources', '/disclaimer', '/sectors', `/stocks/${code}`];
   for (const pathname of pages) {
     const response = await fetch(base + pathname);
     assert.equal(response.status, 200, pathname);

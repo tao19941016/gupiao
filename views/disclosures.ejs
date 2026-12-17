@@ -17,7 +17,7 @@
   </div>
 </section>
 
-<form class="filter-bar" method="get" action="/disclosures">
+<form class="filter-bar" id="disclosure-filter" method="get" action="/disclosures" data-api="/api/disclosures">
   <label class="field field-grow">
     <span>搜索</span>
     <input type="search" name="q" value="<%= query.q %>" placeholder="股票代码、名称、标题或关键词" autocomplete="off">
@@ -36,7 +36,7 @@
   </div>
 </form>
 
-<div class="list-status" aria-live="polite">
+<div class="list-status" id="disclosure-status" aria-live="polite">
   共 <strong><%= data.total %></strong> 条，按公告日期倒序
   <% if (data.fetchedAt) { %>｜最近入库 <%= h.fmtDateTime(data.fetchedAt) %><% } %>
 </div>
@@ -54,7 +54,7 @@
         <th>来源</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody id="disclosure-body">
       <% if (data.items.length === 0) { %>
         <tr><td colspan="7" class="empty-cell">暂无匹配的业绩预告或公告；每日同步任务运行后会自动更新。</td></tr>
       <% } %>

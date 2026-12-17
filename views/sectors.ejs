@@ -1,0 +1,30 @@
+<%- include('partials/head', { pageTitle: '板块估值（P1 占位）' }) %>
+<%- include('partials/nav', { active: 'sectors' }) %>
+
+<section class="section-head page-head">
+  <div>
+    <span class="eyebrow">SECTOR VALUATION · P1</span>
+    <h1>板块估值区间</h1>
+    <p class="muted">
+      该页面为 P1 占位页，暂不展示任何低估/高估区间或估算结果。
+      板块估值需要先确认估值口径、行业分类与数据授权，接入前不会生成推测数据。
+    </p>
+  </div>
+  <div class="head-meta">
+    <span class="badge badge-amber">P1 规划中</span>
+  </div>
+</section>
+
+<section class="section card">
+  <h2>当前状态</h2>
+  <ul class="bullet-list">
+    <li>已具备：全市场申万一级行业分类、行业内全部 A 股名额分母、年报财务字段。</li>
+    <li>待确认：估值指标口径（PE/PB/股息率等）、历史分位区间、数据来源授权与更新频率。</li>
+    <li>未接入前：本页不返回、不展示任何估值数字，保持占位。</li>
+  </ul>
+  <div class="callout callout-info">
+    已确认的 ROE 硬门、TEAM-W1 权重、行业名额与 MACD 规则不受本页影响。
+  </div>
+</section>
+
+<%- include('partials/footer') %>

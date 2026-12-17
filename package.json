@@ -21,6 +21,7 @@
     "sync:industry": "node scripts/sync.mjs industry",
     "sync:macd": "node scripts/sync.mjs macd",
     "coverage": "node scripts/coverage.mjs",
+    "build:static": "node scripts/build-static.mjs",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

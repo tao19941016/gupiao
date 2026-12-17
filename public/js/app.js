@@ -152,7 +152,9 @@
 
       var stockCell = el('td');
       var stockLink = el('a', 'stock-link', row.name);
-      stockLink.href = '/stocks/' + row.code;
+      stockLink.href = window.STATIC_MODE
+        ? (window.SITE_BASE || '') + '/stock.html?code=' + row.code
+        : '/stocks/' + row.code;
       stockCell.appendChild(stockLink);
       stockCell.appendChild(el('span', 'code', row.code));
       tr.appendChild(stockCell);
@@ -164,6 +166,8 @@
       tr.appendChild(yearCell);
 
       tr.appendChild(el('td', 'num', fmtYi(row.deductedNetProfit)));
+      tr.appendChild(el('td', 'num', fmtYi(row.equityBegin)));
+      tr.appendChild(el('td', 'num', fmtYi(row.equityEnd)));
       tr.appendChild(el('td', 'num', fmtYi(row.avgEquity)));
       tr.appendChild(el('td', 'num strong', fmtPct(row.roe, 2)));
       tr.appendChild(el('td', 'num', fmtPct(row.netMargin)));
@@ -181,11 +185,12 @@
     var renderPagination = function (data, params) {
       if (!pagination) return;
       pagination.textContent = '';
+      var pageBase = window.STATIC_MODE ? form.getAttribute('action') || '/financials' : '/financials';
       var build = function (page, label, disabled) {
         var link = el('a', 'page-link' + (disabled ? ' is-disabled' : ''), label);
         var next = new URLSearchParams(params.toString());
         next.set('page', String(page));
-        link.href = '/financials?' + next.toString();
+        link.href = pageBase + '?' + next.toString();
         return link;
       };
       pagination.appendChild(build(Math.max(1, data.page - 1), '上一页', data.page <= 1));
@@ -200,7 +205,7 @@
       for (var i = 0; i < 4; i += 1) {
         var tr = el('tr');
         var td = el('td');
-        td.colSpan = 9;
+        td.colSpan = 11;
         td.appendChild(el('div', 'skeleton-row'));
         tr.appendChild(td);
         body.appendChild(tr);
@@ -212,7 +217,7 @@
         if (!data.items.length) {
           var tr = el('tr');
           var td = el('td');
-          td.colSpan = 9;
+          td.colSpan = 11;
           td.appendChild(stateBox('没有匹配的财报数据', '尝试更换行业、报告期或搜索词。', load));
           tr.appendChild(td);
           body.appendChild(tr);
@@ -228,7 +233,7 @@
         body.textContent = '';
         var tr = el('tr');
         var td = el('td');
-        td.colSpan = 9;
+        td.colSpan = 11;
         td.appendChild(stateBox('财报数据加载失败', error.message, load));
         tr.appendChild(td);
         body.appendChild(tr);
@@ -247,8 +252,120 @@
     if (search) search.addEventListener('input', debounce(load, 350));
   }
 
+  /* ---------------- 业绩预告 / 公告 ---------------- */
+  function setupDisclosures() {
+    var form = document.getElementById('disclosure-filter');
+    var body = document.getElementById('disclosure-body');
+    var status = document.getElementById('disclosure-status');
+    if (!form || !body || !status) return;
+
+    var renderRow = function (item) {
+      var tr = el('tr');
+      var typeCell = el('td');
+      typeCell.appendChild(el('span', 'badge ' + (item.kind === 'forecast' ? 'badge-amber' : 'badge-blue'),
+        item.kind === 'forecast' ? '业绩预告' : '公告'));
+      typeCell.appendChild(el('small', 'cell-note', item.noticeType || '—'));
+      tr.appendChild(typeCell);
+
+      var stockCell = el('td');
+      var stockLink = el('a', 'stock-link', item.name || item.code);
+      stockLink.href = window.STATIC_MODE
+        ? (window.SITE_BASE || '') + '/stock.html?code=' + item.code
+        : '/stocks/' + item.code;
+      stockCell.appendChild(stockLink);
+      stockCell.appendChild(el('span', 'code', item.code));
+      tr.appendChild(stockCell);
+
+      var titleCell = el('td', 'cell-desc');
+      if (item.url) {
+        var link = el('a', '', item.title);
+        link.href = item.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer nofollow';
+        titleCell.appendChild(link);
+      } else {
+        titleCell.appendChild(el('span', '', item.title));
+      }
+      if (item.summary) titleCell.appendChild(el('small', 'cell-note', item.summary));
+      tr.appendChild(titleCell);
+
+      tr.appendChild(el('td', 'nowrap', item.reportDate || '—'));
+      tr.appendChild(el('td', 'nowrap', item.noticeDate || '—'));
+
+      var keyCell = el('td', 'num cell-desc');
+      if (item.kind === 'forecast') {
+        keyCell.appendChild(el('span', '', item.metric || '—'));
+        if (item.amountLower !== null || item.amountUpper !== null) {
+          var amount = '预计 ' + fmtYi(item.amountLower);
+          if (item.amountUpper !== null && item.amountUpper !== item.amountLower) amount += ' – ' + fmtYi(item.amountUpper);
+          keyCell.appendChild(el('small', 'cell-note', amount));
+        }
+        if (item.changeLower !== null || item.changeUpper !== null) {
+          var change = '同比 ' + fmtPct(item.changeLower);
+          if (item.changeUpper !== null && item.changeUpper !== item.changeLower) change += ' – ' + fmtPct(item.changeUpper);
+          keyCell.appendChild(el('small', 'cell-note', change));
+        }
+      } else {
+        keyCell.appendChild(el('span', 'muted', '公告分类：' + (item.noticeType || '—')));
+      }
+      tr.appendChild(keyCell);
+      tr.appendChild(el('td', 'cell-desc', item.source || '—'));
+      return tr;
+    };
+
+    var load = function () {
+      var params = new URLSearchParams(new FormData(form));
+      body.textContent = '';
+      var loading = el('tr');
+      var loadingCell = el('td');
+      loadingCell.colSpan = 7;
+      loadingCell.appendChild(el('div', 'skeleton-row'));
+      loading.appendChild(loadingCell);
+      body.appendChild(loading);
+      setStatus(status, '正在加载业绩公告…');
+
+      fetchJson('/api/disclosures?' + params.toString()).then(function (data) {
+        body.textContent = '';
+        if (!data.items.length) {
+          var empty = el('tr');
+          var cell = el('td');
+          cell.colSpan = 7;
+          cell.appendChild(stateBox('暂无匹配的业绩预告或公告', '尝试更换类型或关键词。', load));
+          empty.appendChild(cell);
+          body.appendChild(empty);
+        } else {
+          data.items.forEach(function (item) { body.appendChild(renderRow(item)); });
+        }
+        setStatus(status, '共 ' + data.total + ' 条，按公告日期倒序');
+        var url = new URL(window.location.href);
+        url.search = params.toString();
+        window.history.replaceState({}, '', url.toString());
+      }).catch(function (error) {
+        body.textContent = '';
+        var row = el('tr');
+        var cell = el('td');
+        cell.colSpan = 7;
+        cell.appendChild(stateBox('公告加载失败', error.message, load));
+        row.appendChild(cell);
+        body.appendChild(row);
+        setStatus(status, '加载失败：' + error.message, true);
+      });
+    };
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      load();
+    });
+    form.querySelectorAll('select').forEach(function (select) {
+      select.addEventListener('change', load);
+    });
+    var search = form.querySelector('input[name="q"]');
+    if (search) search.addEventListener('input', debounce(load, 350));
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     setupNews();
     setupFinancials();
+    setupDisclosures();
   });
 })();
