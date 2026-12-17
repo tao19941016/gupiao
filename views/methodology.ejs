@@ -124,7 +124,7 @@
 <section class="section card" id="quota">
   <h2>四、行业分组与名额</h2>
   <ul class="bullet-list">
-    <li>分组标准：<%= quotaRule.industryStandard %>。当前样本池包含 <%= meta.industries.join('、') %>；行业来自公开源抓取，不手工指定。</li>
+    <li>分组标准：<%= quotaRule.industryStandard %>。当前覆盖 <%= meta.industries.length %> 个申万一级行业；行业来自公开源抓取，不手工指定。</li>
     <li>分母：<%= quotaRule.denominator %>。</li>
     <li>名额：行业样本数 × <%= (quotaRule.topRatio * 100).toFixed(0) %>，<%= quotaRule.rounding %>。</li>
     <li>排序：<%= quotaRule.ranking %>。</li>
@@ -142,7 +142,7 @@
   <ol class="pipeline-list">
     <li>
       <strong>全 A 样本</strong>
-      <span>该申万一级行业内全部 A 股数量，作为行业名额的分母；第一版为样本池内该行业股票数，扩全市场后自动改为全部 A 股。</span>
+      <span>该申万一级行业内全部 A 股数量（含 ST、次新、未过硬门与无年报者），作为行业名额的分母；前 10% 向下取整。</span>
     </li>
     <li>
       <strong>ROE 硬门</strong>

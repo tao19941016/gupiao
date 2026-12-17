@@ -3,8 +3,9 @@
 A 股基本面资讯与分析网站：**免费公开数据 + SQLite 落库 + ROE 硬门 + 申万一级行业名额 + MACD 规则信号**。
 不需要任何 token，不采购付费数据；全站与所有接口都不含股价、收盘价、成交、换手率、市值、估值倍数、K 线等行情字段。
 
-当前版本已接入真实公开数据，首批覆盖 **50 只股票、7 个申万一级行业**（每行业 10 只的样本设计，实际分类以抓取结果为准），
-用于跑通完整数据链路与漏斗；扩全市场是下一步工作。
+当前版本已接入真实公开数据，覆盖 **全部 A 股（沪深北，约 5,500+ 只）**：
+股票列表与申万一级行业分类来自公开源，行业名额分母为行业内全部 A 股（含 ST、次新、未过硬门与无年报者），
+年报三大表通过东方财富 F10 批量接口抓取，新闻、公告与业绩预告为全市场增量同步。
 
 ## 快速启动
 
@@ -12,7 +13,7 @@ A 股基本面资讯与分析网站：**免费公开数据 + SQLite 落库 + ROE
 
 ```bash
 npm install
-npm run sync:all   # 可选：首次或需要刷新时抓取真实数据（约 1–2 分钟）
+npm run sync:all -- --mode=full   # 首次全市场抓取（约 1–2 分钟，公开接口限速下可能更久）；之后可省略 --mode，自动增量
 npm start
 ```
 
@@ -67,14 +68,17 @@ npm test
 手动命令（与定时任务共用同一套逻辑）：
 
 ```bash
-npm run sync:all          # 行业 + 财报 + 新闻 + 公告/预告 + MACD
-npm run sync:news         # 新闻增量
-npm run sync:financials   # 年报三大表
-npm run sync:disclosures  # 业绩预告 + 公告
-npm run sync:industry     # 申万行业分类
-npm run sync:macd         # 仅重算 MACD 信号
-npm run coverage          # 输出覆盖率报告（JSON + 文本）
-npm run refresh           # 仅重读数据库并重建快照，不抓取
+npm run sync:universe                      # 全市场股票列表（沪深北）
+npm run sync:all                           # 自动判断全量/增量：行业 + 财报 + 新闻 + 公告/预告 + MACD
+npm run sync:all -- --mode=full            # 强制全量（首次全市场）
+npm run sync:financials -- --mode=incremental   # 只补最新年度缺失的股票
+npm run sync:financials -- --mode=full --force  # 强制重抓 6 个年度
+npm run sync:news                          # 新闻增量
+npm run sync:disclosures                   # 全市场公告 + 业绩预告增量
+npm run sync:industry                      # 只补未分类股票；--mode=full 全量重取
+npm run sync:macd                          # 仅对 ROE 硬门通过者重算 MACD
+npm run coverage                           # 全市场覆盖率报告（JSON + 文本）
+npm run refresh                            # 仅重读数据库并重建快照，不抓取
 ```
 
 服务内定时任务由 `server/jobs/sync-scheduler.js` 执行：
@@ -138,7 +142,7 @@ ROE = 扣非归母净利润 ÷ ((期初净资产 + 期末净资产) ÷ 2) × 100
 ### 行业名额
 
 - 分组：申万一级行业，分类由公开源抓取
-- 分母：第一版为样本池内该行业股票数；扩全市场后为行业内全部 A 股
+- 分母：行业内全部 A 股（含 ST、次新、未过硬门与无年报者）
 - 名额：`floor(行业样本数 × 10%)`
 - 排序：仅在该行业 ROE 硬门通过者内按 TEAM-W1 得分降序
 - 名额不递补：复核或 MACD 淘汰后的空缺保留
@@ -157,13 +161,19 @@ ROE = 扣非归母净利润 ÷ ((期初净资产 + 期末净资产) ÷ 2) × 100
 | `PORT` | `3000` | 监听端口 |
 | `NODE_ENV` | `development` | 运行环境 |
 | `DATA_PROVIDER` | `public` | `public` 真实公开数据；`seed` 离线样例 |
+| `UNIVERSE_MODE` | `full` | `full` 全市场；`sample` 仅 50 只样本池 |
 | `DB_PATH` | `data/app.db` | SQLite 路径 |
 | `SEED_DIR` | `data/seed` | 离线样例目录（仅 seed 模式） |
 | `REFRESH_INTERVAL_MINUTES` | `60` | 快照重读周期（分钟），`0` 关闭 |
 | `SYNC_JOBS_ENABLED` | `true` | 是否启用服务内定时同步 |
 | `NEWS_INTERVAL_MINUTES` | `60` | 新闻任务间隔 |
 | `DAILY_INTERVAL_MINUTES` | `1440` | 财报/行业/公告/MACD 任务间隔 |
-| `FETCH_DELAY_MS` | `180` | 每次抓取请求间隔，限速用 |
+| `FETCH_DELAY_MS` | `120` | 每次抓取请求间隔，限速用 |
+| `FETCH_CONCURRENCY` | `5` | 批量抓取并发数 |
+| `FINANCIAL_BATCH_SIZE` | `40` | 单次年报批量股票数 |
+| `INDUSTRY_BATCH_SIZE` | `50` | 单次行业分类批量股票数 |
+| `ANNOUNCEMENT_DAYS` | `14` | 首次公告回看天数 |
+| `FORECAST_DAYS` | `30` | 首次业绩预告回看天数 |
 | `FETCH_TIMEOUT_MS` | `20000` | 单次请求超时 |
 | `FETCH_RETRIES` | `3` | 单次请求重试次数 |
 | `HISTORY_YEARS` | `6` | 抓取年报年数（含期初基期） |
@@ -186,7 +196,7 @@ node --env-file=.env server.js
 | GET | `/api/news` | 新闻列表，支持 `q` / `source` / `range=all\|24h\|7d\|30d` / `limit` |
 | GET | `/api/financials` | 财报列表，支持 `q` / `industry` / `year` / `sort` / `page` / `pageSize` |
 | GET | `/api/disclosures` | 业绩预告/公告，支持 `kind=announcement\|forecast` / `q` / `limit` |
-| GET | `/api/recommendations` | 按行业分组的漏斗与推荐结果 |
+| GET | `/api/recommendations` | 按行业分组的漏斗与推荐结果；默认不返回 members，`?includeMembers=1` 返回逐只评分 |
 | GET | `/api/stocks/:code` | 个股财务、评分、漏斗与失败原因 |
 | GET | `/api/methodology` | 规则版本与评分权重 |
 | GET | `/api/data-sources` | 数据源、更新任务、批次、缺失字段与覆盖率 |
@@ -209,7 +219,7 @@ node --env-file=.env server.js
 server.js                     # 启动入口（含定时同步）
 server/app.js                 # Express 应用装配
 server/config/rules.js        # 已确认规则常量
-server/config/pool.js         # 50 只样本池与申万一级行业顺序
+server/config/pool.js         # 申万一级行业顺序与 50 只样本兜底
 server/config/sources.js      # 真实数据源、字段口径、更新任务
 server/data/db.js             # node:sqlite 建表与连接
 server/data/repository.js     # 落库、批次、缺失、覆盖率
@@ -231,7 +241,7 @@ tests/                        # 规则、漏斗、接口、数据映射与脱敏
 
 ## 测试覆盖
 
-`npm test`（42 项）覆盖：
+`npm test`（45 项）覆盖：
 
 - ROE 公式、负净资产无效、五项硬门条件
 - TEAM-W1 权重合计与行业内百分位
@@ -244,9 +254,12 @@ tests/                        # 规则、漏斗、接口、数据映射与脱敏
 
 ## 已知边界
 
-- 首批仅 50 只股票、7 个申万一级行业；行业名额分母暂为样本池内该行业股票数，扩全市场后改为全部 A 股。
-- 样本池里银行等金融行业没有“营业成本”概念，毛利率记缺失（该项 TEAM-W1 得 0 分），不构造替代值。
-- 申万行业分类来自东方财富 F10 行业层级，字段本质是公开行业层级；已用同花顺“所属申万行业”抽样交叉校验，但不等同于申万宏源官方授权数据。
-- 新闻、公告、财报接口均为公开页面/接口，可能调整字段、限流或延迟；系统会记录批次错误与缺失，不保证实时性。
+- 全市场股票列表来自新浪行情接口（只取代码/名称，价格字段立即丢弃）；申万分类来自东方财富 F10 `BOARD_NAME_LEVEL`，为公开行业层级，不等同于申万宏源官方授权数据。
+- 年报通过 F10 批量接口抓取，单批 40 只、并发 5；首次全量约 400+ 次请求，实测 5,500+ 只股票约 30 秒完成。同步按“股票是否已有目标年度”跳过，支持断点续跑；重复执行会显示“跳过已完成”。
+- 全市场公告首次回看 14 天、业绩预告回看 30 天；之后按上次成功时间做增量，不回溯全部历史。
+- 银行等金融行业没有“营业成本”概念，毛利率记缺失（该项 TEAM-W1 得 0 分），不构造替代值。
+- MACD 只对通过 ROE 硬门的股票计算（未过硬门者不会进入买点判断），收盘价仅内存使用，不落库、不返回。
+- 推荐页每级淘汰明细最多展示前 10 条；完整逐只数据可通过 `/api/stocks/:code` 与 `/api/recommendations?includeMembers=1` 获取。
+- 公开接口可能调整字段、限流或延迟；个别公司的年报字段可能存在来源侧异常（例如最新年度营收明显低于上年），系统按来源原样保留、不做修正或估算，用户应回查原始披露文件。
 - 板块估值区间为 P1，尚未接入，不展示任何估值结果。
 - 本站为规则演示，不构成投资建议。

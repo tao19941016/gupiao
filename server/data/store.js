@@ -48,7 +48,12 @@ export function buildSnapshot(raw, providerInfo) {
   const latestAnnualYear = meta.latestAnnualYear;
 
   const stocks = raw.stocks.map((stock) => enrichStock(stock, raw.macdSeries?.[stock.code] || [], latestAnnualYear));
-  const recommendations = buildRecommendations(stocks, meta.industries, latestAnnualYear);
+  const recommendations = buildRecommendations(
+    stocks,
+    meta.industries,
+    latestAnnualYear,
+    meta.industryUniverse || {},
+  );
   const news = [...raw.news]
     .map((item) => ({
       id: item.id,

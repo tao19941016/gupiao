@@ -137,7 +137,7 @@ export function createQueries(store) {
     };
   }
 
-  function recommendations() {
+  function recommendations({ includeMembers = false } = {}) {
     const snap = snapshot();
     const summarize = (member) => ({
       code: member.code,
@@ -155,11 +155,16 @@ export function createQueries(store) {
       funnel: member.funnel,
     });
     return {
-      groups: snap.recommendations.groups.map((group) => ({
-        ...group,
-        members: group.members.map(summarize),
-        picks: group.picks.map(summarize),
-      })),
+      groups: snap.recommendations.groups.map((group) => {
+        const base = {
+          ...group,
+          picks: group.picks.map(summarize),
+        };
+        // 全市场模式下 members 可能有数千条，默认不返回；需要时显式 includeMembers=1
+        if (includeMembers) base.members = group.members.map(summarize);
+        else delete base.members;
+        return base;
+      }),
       totals: snap.recommendations.totals,
       latestAnnualYear: snap.recommendations.latestAnnualYear,
       batch: snap.batch,

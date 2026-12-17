@@ -28,7 +28,9 @@ function aggregate(counter) {
     key,
     label: item.label,
     count: item.count,
-    codes: item.codes,
+    // 全市场下淘汰原因可能覆盖数千只股票，页面/接口只带前 20 个代码，避免响应膨胀
+    codes: item.codes.slice(0, 20),
+    codeCount: item.codes.length,
   }));
 }
 
@@ -92,15 +94,17 @@ export function recheckStock(stock, latestAnnualYear) {
  * @param {Array<string>} industries 行业固定展示顺序
  * @param {number} latestAnnualYear
  */
-export function buildRecommendations(stocks, industries, latestAnnualYear) {
+export function buildRecommendations(stocks, industries, latestAnnualYear, industryUniverse = {}) {
   const groups = industries.map((industry) => {
     const members = stocks.filter((stock) => stock.industry === industry);
+    // 名额分母 = 该行业全部 A 股（含 ST、次新、未过硬门、无年报），不是可计算样本数
+    const denominator = Math.max(members.length, Number(industryUniverse[industry]) || 0);
     const scored = scoreIndustry(members);
     const ranked = [...scored].sort((a, b) => {
       if (b.score.total !== a.score.total) return b.score.total - a.score.total;
       return a.code.localeCompare(b.code);
     });
-    const quota = Math.max(0, Math.floor(members.length * QUOTA_RULE.topRatio));
+    const quota = Math.max(0, Math.floor(denominator * QUOTA_RULE.topRatio));
     const roePassers = ranked.filter((stock) => stock.roeGate.passed);
     const selected = roePassers.slice(0, quota);
     const rechecked = selected.filter((stock) => stock.recheck.passed);
@@ -120,6 +124,14 @@ export function buildRecommendations(stocks, industries, latestAnnualYear) {
           roeCounter.add(key, ROE_REASON_LABELS[key], stock.code);
         }
       }
+    }
+    const noReportCount = Math.max(0, denominator - members.length);
+    if (noReportCount > 0) {
+      roeCounter.map.set('noReport', {
+        label: '无年报 / 未覆盖（计入名额分母，不参与 ROE 硬门）',
+        count: noReportCount,
+        codes: [],
+      });
     }
     roePassers.forEach((stock, index) => {
       if (!selected.includes(stock)) {
@@ -197,37 +209,46 @@ export function buildRecommendations(stocks, industries, latestAnnualYear) {
         .filter(predicate)
         .map((stock) => fail(stock.code, stock.name, reasonOf(stock)));
 
+    const limitedEliminated = (list) => list.slice(0, 10);
+
     const stages = [
       {
         id: 'universe',
         label: '全 A 样本',
-        hint: '行业内全部 A 股，作为名额分母',
-        count: members.length,
+        hint: '行业内全部 A 股（含 ST、次新、未过硬门与无年报者），作为名额分母',
+        count: denominator,
         removed: 0,
         reasons: [],
         eliminated: [],
+        eliminatedTotal: 0,
       },
       {
         id: 'roeGate',
         label: 'ROE 硬门',
         hint: '五年平均 ≥20%、每年 ≥10%、极差 ≤20pp、至少 3 年有效',
         count: roePassers.length,
-        removed: members.length - roePassers.length,
+        removed: denominator - roePassers.length,
         reasons: roeCounter.list(),
-        eliminated: eliminatedOf((stock) => !stock.roeGate.passed, (stock) => stock.roeGate.reasons.join('；')),
+        eliminated: limitedEliminated(
+          eliminatedOf((stock) => !stock.roeGate.passed, (stock) => stock.roeGate.reasons.join('；')),
+        ),
+        eliminatedTotal: members.length - roePassers.length,
       },
       {
         id: 'quota',
         label: '行业名额',
-        hint: `行业内全部 A 股 × 10%，向下取整，共 ${quota} 个；按 TEAM-W1 得分取前 ${quota} 名`,
+        hint: `行业内全部 A 股 ${denominator} 只 × 10%，向下取整，共 ${quota} 个；按 TEAM-W1 得分取前 ${quota} 名`,
         count: selected.length,
         removed: roePassers.length - selected.length,
         quota,
         reasons: quotaCounter.list(),
-        eliminated: eliminatedOf(
-          (stock) => stock.roeGate.passed && !selected.includes(stock),
-          (stock) => `综合评分第 ${stock.funnel.rankInIndustry} 名，名额 ${quota} 个，未进入`,
+        eliminated: limitedEliminated(
+          eliminatedOf(
+            (stock) => stock.roeGate.passed && !selected.includes(stock),
+            (stock) => `综合评分第 ${stock.funnel.rankInIndustry} 名，名额 ${quota} 个，未进入`,
+          ),
         ),
+        eliminatedTotal: roePassers.length - selected.length,
       },
       {
         id: 'recheck',
@@ -236,10 +257,13 @@ export function buildRecommendations(stocks, industries, latestAnnualYear) {
         count: rechecked.length,
         removed: selected.length - rechecked.length,
         reasons: recheckCounter.list(),
-        eliminated: eliminatedOf(
-          (stock) => selected.includes(stock) && !stock.recheck.passed,
-          (stock) => stock.recheck.reasons.join('；'),
+        eliminated: limitedEliminated(
+          eliminatedOf(
+            (stock) => selected.includes(stock) && !stock.recheck.passed,
+            (stock) => stock.recheck.reasons.join('；'),
+          ),
         ),
+        eliminatedTotal: selected.length - rechecked.length,
       },
       {
         id: 'macd',
@@ -248,16 +272,20 @@ export function buildRecommendations(stocks, industries, latestAnnualYear) {
         count: picks.length,
         removed: rechecked.length - picks.length,
         reasons: macdCounter.list(),
-        eliminated: eliminatedOf(
-          (stock) => stock.recheck.passed && selected.includes(stock) && stock.macd.signal !== 'buy',
-          (stock) => stock.macd.label,
+        eliminated: limitedEliminated(
+          eliminatedOf(
+            (stock) => stock.recheck.passed && selected.includes(stock) && stock.macd.signal !== 'buy',
+            (stock) => stock.macd.label,
+          ),
         ),
+        eliminatedTotal: rechecked.length - picks.length,
       },
     ];
 
     return {
       industry,
-      universe: members.length,
+      universe: denominator,
+      coverage: members.length,
       quota,
       roePassCount: roePassers.length,
       selectedCount: selected.length,

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   fetchAnnouncements,
   fetchAnnualStatements,
+  fetchAnnualStatementsBatch,
   fetchForecasts,
+  fetchIndustryBatch,
   sectorOf,
 } from '../server/data/sources/eastmoney.js';
 import { fetchSinaNews } from '../server/data/sources/sina.js';
@@ -97,11 +99,165 @@ test('银行财报使用专属报表，扣非净利润与归母净资产按字�
   assert.equal(rows[1].revenue, 337488000000);
 });
 
-test('行业到报表类型的映射', () => {
-  assert.equal(sectorOf({ swL1: '银行' }), 'bank');
+test('行业到报表类型的映射', () => {  assert.equal(sectorOf({ swL1: '银行' }), 'bank');
   assert.equal(sectorOf({ swL1: '非银金融', swL2: '保险Ⅱ' }), 'insurance');
   assert.equal(sectorOf({ swL1: '非银金融', swL2: '证券Ⅱ' }), 'security');
   assert.equal(sectorOf({ swL1: '食品饮料' }), 'general');
+});
+
+test('批量年报一次返回多只股票多个年度并按代码对齐', async () => {
+  const request = async (url) => {
+    const report = paramsOf(url).get('reportName');
+    if (report === 'RPT_F10_FINANCE_GINCOME') {
+      return {
+        result: {
+          pages: 1,
+          data: [
+            {
+              SECUCODE: '600519.SH',
+              REPORT_DATE: '2025-12-31 00:00:00',
+              REPORT_TYPE: '年报',
+              TOTAL_OPERATE_INCOME: 1000,
+              OPERATE_COST: 100,
+              PARENT_NETPROFIT: 600,
+              DEDUCT_PARENT_NETPROFIT: 590,
+            },
+            {
+              SECUCODE: '600519.SH',
+              REPORT_DATE: '2024-12-31 00:00:00',
+              REPORT_TYPE: '年报',
+              TOTAL_OPERATE_INCOME: 900,
+              OPERATE_COST: 90,
+              PARENT_NETPROFIT: 520,
+              DEDUCT_PARENT_NETPROFIT: 510,
+            },
+            {
+              SECUCODE: '000858.SZ',
+              REPORT_DATE: '2025-12-31 00:00:00',
+              REPORT_TYPE: '年报',
+              TOTAL_OPERATE_INCOME: 500,
+              OPERATE_COST: 200,
+              PARENT_NETPROFIT: 120,
+              DEDUCT_PARENT_NETPROFIT: 110,
+            },
+          ],
+        },
+      };
+    }
+    if (report === 'RPT_F10_FINANCE_GBALANCE') {
+      return {
+        result: {
+          pages: 1,
+          data: [
+            {
+              SECUCODE: '600519.SH',
+              REPORT_DATE: '2025-12-31 00:00:00',
+              TOTAL_ASSETS: 3000,
+              TOTAL_LIABILITIES: 500,
+              TOTAL_PARENT_EQUITY: 2500,
+              MONETARYFUNDS: 800,
+            },
+            {
+              SECUCODE: '600519.SH',
+              REPORT_DATE: '2024-12-31 00:00:00',
+              TOTAL_ASSETS: 2800,
+              TOTAL_LIABILITIES: 400,
+              TOTAL_PARENT_EQUITY: 2400,
+              MONETARYFUNDS: 700,
+            },
+            {
+              SECUCODE: '000858.SZ',
+              REPORT_DATE: '2025-12-31 00:00:00',
+              TOTAL_ASSETS: 1500,
+              TOTAL_LIABILITIES: 600,
+              TOTAL_PARENT_EQUITY: 900,
+              MONETARYFUNDS: 300,
+            },
+          ],
+        },
+      };
+    }
+    return {
+      result: {
+        pages: 1,
+        data: [
+          { SECUCODE: '600519.SH', REPORT_DATE: '2025-12-31 00:00:00', NETCASH_OPERATE: 700 },
+          { SECUCODE: '600519.SH', REPORT_DATE: '2024-12-31 00:00:00', NETCASH_OPERATE: 650 },
+          { SECUCODE: '000858.SZ', REPORT_DATE: '2025-12-31 00:00:00', NETCASH_OPERATE: 100 },
+        ],
+      },
+    };
+  };
+
+  const map = await fetchAnnualStatementsBatch(
+    {
+      stocks: [
+        { code: '600519', exchange: 'SH' },
+        { code: '000858', exchange: 'SZ' },
+      ],
+      sector: 'general',
+      dates: ['2024-12-31', '2025-12-31'],
+    },
+    { request, config: { fetchDelayMs: 0 } },
+  );
+  assert.equal(map.size, 2);
+  const maotai = map.get('600519');
+  assert.equal(maotai.length, 2);
+  assert.equal(maotai[1].deductedNetProfit, 590);
+  assert.equal(maotai[1].grossProfit, 900);
+  assert.equal(maotai[1].equityEnd, 2500);
+  assert.equal(maotai[1].monetaryFunds, 800);
+  assert.equal(maotai[1].operatingCashFlow, 700);
+  const wuliangye = map.get('000858');
+  assert.equal(wuliangye.length, 1);
+  assert.equal(wuliangye[0].equityEnd, 900);
+});
+
+test('批量行业分类保持申万一级/二级/三级拆分', async () => {
+  const request = async () => ({
+    result: {
+      pages: 1,
+      data: [
+        { SECUCODE: '600519.SH', SECURITY_NAME_ABBR: '贵州茅台', BOARD_NAME_LEVEL: '食品饮料-白酒Ⅱ-白酒Ⅲ' },
+        { SECUCODE: '600036.SH', SECURITY_NAME_ABBR: '招商银行', BOARD_NAME_LEVEL: '银行-股份制银行Ⅱ-股份制银行Ⅲ' },
+      ],
+    },
+  });
+  const map = await fetchIndustryBatch(
+    [
+      { code: '600519', exchange: 'SH' },
+      { code: '600036', exchange: 'SH' },
+    ],
+    { request, config: { fetchDelayMs: 0 } },
+  );
+  assert.equal(map.size, 2);
+  assert.equal(map.get('600519').swL1, '食品饮料');
+  assert.equal(map.get('600519').swL2, '白酒Ⅱ');
+  assert.equal(map.get('600036').swL1, '银行');
+});
+
+test('全市场公告不带 stock_list，全市场预告不带代码过滤', async () => {
+  const annUrls = [];
+  await fetchAnnouncements([], {
+    request: async (url) => {
+      annUrls.push(url);
+      return { data: { list: [] } };
+    },
+    config: { fetchDelayMs: 0 },
+    sinceDays: 1,
+  });
+  assert.equal(paramsOf(annUrls[0]).get('stock_list'), null);
+
+  const forecastUrls = [];
+  await fetchForecasts([], {
+    request: async (url) => {
+      forecastUrls.push(url);
+      return { result: { pages: 1, data: [] } };
+    },
+    config: { fetchDelayMs: 0 },
+  });
+  assert.ok(!paramsOf(forecastUrls[0]).get('filter').includes('SECURITY_CODE'));
+  assert.ok(paramsOf(forecastUrls[0]).get('filter').includes('NOTICE_DATE'));
 });
 
 test('业绩预告字段映射与去重标识', async () => {

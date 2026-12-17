@@ -14,6 +14,7 @@
     "seed": "node scripts/build-seed.mjs",
     "refresh": "node scripts/refresh.mjs",
     "sync:all": "node scripts/sync.mjs all",
+    "sync:universe": "node scripts/sync.mjs universe",
     "sync:news": "node scripts/sync.mjs news",
     "sync:financials": "node scripts/sync.mjs financials",
     "sync:disclosures": "node scripts/sync.mjs disclosures",

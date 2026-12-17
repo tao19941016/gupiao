@@ -43,6 +43,19 @@ export function upsertStock(db, stock) {
   );
 }
 
+/** 全市场列表同步：只更新名称/交易所/板块，不覆盖已抓取的行业分类。 */
+export function upsertUniverseStock(db, stock) {
+  db.prepare(
+    `INSERT INTO stocks (code, name, exchange, listed_board, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(code) DO UPDATE SET
+       name = excluded.name,
+       exchange = excluded.exchange,
+       listed_board = excluded.listed_board,
+       updated_at = excluded.updated_at`,
+  ).run(stock.code, stock.name ?? null, stock.exchange ?? null, stock.listedBoard ?? null, stock.updatedAt ?? nowIso());
+}
+
 export function getStocks(db) {
   return db
     .prepare('SELECT * FROM stocks ORDER BY code')
@@ -88,7 +101,7 @@ export function upsertFinancialReports(db, rows) {
        gross_profit = excluded.gross_profit,
        parent_net_profit = excluded.parent_net_profit,
        deducted_net_profit = excluded.deducted_net_profit,
-       equity_begin = excluded.equity_begin,
+       equity_begin = COALESCE(excluded.equity_begin, financial_reports.equity_begin),
        equity_end = excluded.equity_end,
        total_assets = excluded.total_assets,
        total_liabilities = excluded.total_liabilities,
@@ -463,7 +476,7 @@ export function getMacdSignals(db) {
 }
 
 /** 覆盖率统计：按数据集给出条数、年度覆盖与关键字段缺失情况。 */
-export function coverage(db, pool) {
+export function coverage(db, pool, { incompleteOnly = false, perStockLimit = 50 } = {}) {
   const poolSet = new Set(pool.map((item) => item.code));
   const reports = getFinancialReports(db).filter((row) => poolSet.has(row.code));
   const stockRows = getStocks(db).filter((row) => poolSet.has(row.code));
@@ -494,6 +507,7 @@ export function coverage(db, pool) {
 
   const withReports = perStock.filter((row) => row.years > 0).length;
   const withFiveYears = perStock.filter((row) => row.completeYears >= 5).length;
+  const incomplete = perStock.filter((row) => row.years === 0 || row.completeYears < 5);
   const news = db
     .prepare('SELECT COUNT(*) AS count, MIN(published_at) AS first, MAX(published_at) AS last FROM news')
     .get();
@@ -523,8 +537,10 @@ export function coverage(db, pool) {
     stocksWithIndustry: stockRows.filter((row) => row.swL1).length,
     stocksWithReports: withReports,
     stocksWithFiveCompleteYears: withFiveYears,
+    incompleteCount: incomplete.length,
+    completeCount: withFiveYears,
     reports: reports.length,
-    perStock,
+    perStock: incompleteOnly ? incomplete.slice(0, perStockLimit) : perStock,
     news: {
       count: Number(news.count || 0),
       firstPublishedAt: news.first,

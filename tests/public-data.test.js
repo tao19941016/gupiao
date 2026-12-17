@@ -25,9 +25,14 @@ const pool = Array.from({ length: 12 }, (_, index) => ({
   name: `样本${index + 1}`,
   exchange: 'SH',
 }));
+const extraUniverse = Array.from({ length: 8 }, (_, index) => ({
+  code: `6001${String(index + 1).padStart(2, '0')}`,
+  name: `无年报${index + 1}`,
+  exchange: 'SH',
+}));
 const target = pool[0];
 
-for (const item of pool) {
+for (const item of [...pool, ...extraUniverse]) {
   upsertStock(db, {
     code: item.code,
     name: item.name,
@@ -152,7 +157,7 @@ upsertMacdSignals(
   })),
 );
 
-const provider = createPublicProvider({ dbPath, pool, logger: { log() {} } });
+const provider = createPublicProvider({ dbPath, pool, logger: { log() {} }, universeMode: 'full' });
 const snapshot = buildSnapshot(await provider.fetchSnapshot(), provider.describe());
 
 test.after(() => {
@@ -160,8 +165,9 @@ test.after(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('public provider 只输出池内股票与池内公告/预告', () => {
+test('public provider 只输出有年报股票，但名额分母包含无年报股票', () => {
   assert.equal(snapshot.stocks.length, pool.length);
+  assert.equal(snapshot.batch.counts.pool, pool.length + extraUniverse.length);
   assert.equal(snapshot.batch.counts.stocks, pool.length);
   assert.equal(snapshot.batch.counts.annualReports, pool.length * 5);
   assert.equal(snapshot.batch.counts.news, 2);
@@ -169,7 +175,7 @@ test('public provider 只输出池内股票与池内公告/预告', () => {
   assert.equal(snapshot.batch.counts.forecasts, 1);
   assert.equal(snapshot.disclosures.length, 2);
   assert.ok(snapshot.disclosures.every((item) => item.code === target.code));
-  assert.equal(snapshot.batch.dataModeLabel, '真实公开数据（免费源）');
+  assert.equal(snapshot.batch.dataModeLabel, '真实公开数据（全市场）');
 });
 
 test('真实数据口径：ROE = 扣非归母净利润 ÷ 期初期末平均净资产', () => {
@@ -184,14 +190,16 @@ test('真实数据口径：ROE = 扣非归母净利润 ÷ 期初期末平均净�
   assert.equal(failed.roeGate.passed, false);
 });
 
-test('行业名额与推荐结果仍然按已确认规则执行', () => {
+test('行业名额按全行业 A 股计算，含无年报股票', () => {
   const group = snapshot.recommendations.groups.find((item) => item.industry === '食品饮料');
-  assert.equal(group.universe, pool.length);
-  assert.equal(group.quota, 1);
+  assert.equal(group.universe, pool.length + extraUniverse.length);
+  assert.equal(group.coverage, pool.length);
+  assert.equal(group.quota, 2);
   assert.equal(group.roePassCount, 1);
   assert.equal(group.pickCount, 1);
   assert.equal(group.picks[0].code, target.code);
-  assert.equal(group.stages[0].count, pool.length);
+  assert.equal(group.stages[0].count, pool.length + extraUniverse.length);
+  assert.equal(group.stages[1].count, 1);
   assert.equal(group.stages[group.stages.length - 1].count, 1);
 });
 
@@ -204,10 +212,12 @@ test('快照、公告与新闻均不含行情字段', () => {
 });
 
 test('覆盖率统计能反映年报与完整年度', () => {
-  const report = coverage(db, pool);
-  assert.equal(report.poolSize, pool.length);
+  const report = coverage(db, [...pool, ...extraUniverse]);
+  assert.equal(report.poolSize, pool.length + extraUniverse.length);
   assert.equal(report.reports, pool.length * 5);
+  assert.equal(report.stocksWithReports, pool.length);
   assert.equal(report.stocksWithFiveCompleteYears, pool.length);
+  assert.equal(report.incompleteCount, extraUniverse.length);
   assert.equal(report.disclosures.announcement, 1);
   assert.equal(report.disclosures.forecast, 1);
 });

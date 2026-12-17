@@ -1,7 +1,6 @@
 import { openDatabase } from '../data/db.js';
 import { getSyncState } from '../data/repository.js';
-import { STOCK_POOL } from '../config/pool.js';
-import { syncDisclosures, syncFinancials, syncIndustries, syncMacd, syncNews } from '../data/sync.js';
+import { resolvePool, syncDisclosures, syncFinancials, syncIndustries, syncMacd, syncNews } from '../data/sync.js';
 
 const DAILY_KINDS = [
   ['industry', syncIndustries],
@@ -19,7 +18,8 @@ function isDue(db, kind, intervalMs) {
 
 /**
  * 服务内定时同步：新闻每小时，财报/行业/公告/MACD 每日。
- * 所有任务共用 sync.js 的手动命令逻辑；失败只记录批次与日志，沿用上次成功快照。
+ * 全部为增量模式：行业只补未分类股票，财报只补缺失最新年度的股票，公告只抓最近变更。
+ * 失败只记录批次与日志，沿用上次成功快照。
  */
 export function startSyncScheduler({ store, config, logger = console, db }) {
   if (!config.syncJobsEnabled) return { stop() {}, runNow: async () => {} };
@@ -30,6 +30,7 @@ export function startSyncScheduler({ store, config, logger = console, db }) {
     if (running) return;
     running = true;
     let changed = false;
+    const pool = resolvePool(database, config);
     try {
       const newsInterval = Math.max(1, config.newsIntervalMinutes) * 60 * 1000;
       const dailyInterval = Math.max(1, config.dailyIntervalMinutes) * 60 * 1000;
@@ -51,7 +52,13 @@ export function startSyncScheduler({ store, config, logger = console, db }) {
           if (!isDue(database, kind, dailyInterval)) continue;
           logger.log?.(`[scheduler] ${trigger} ${kind} 同步开始`);
           try {
-            await handler({ db: database, pool: STOCK_POOL, config, logger });
+            await handler({
+              db: database,
+              pool,
+              config,
+              logger,
+              mode: kind === 'financials' ? 'auto' : 'incremental',
+            });
             changed = true;
             logger.log?.(`[scheduler] ${kind} 同步完成`);
           } catch (error) {

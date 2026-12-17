@@ -19,7 +19,7 @@
 <section class="funnel-summary card">
   <div class="funnel-summary-head">
     <h2>全站漏斗</h2>
-    <span class="muted">样本池 <%= data.totals.industries %> 个行业，名额按各行业样本数分别向下取整</span>
+    <span class="muted">全市场 <%= data.totals.industries %> 个行业，名额按行业内全部 A 股数分别向下取整</span>
   </div>
   <div class="funnel-cards">
     <% const totals = [
@@ -85,11 +85,11 @@
     </ol>
 
     <details class="funnel-detail">
-      <summary>查看本行业逐条淘汰原因（<%= group.universe - group.pickCount %> 只）</summary>
+      <summary>查看本行业逐条淘汰原因（<%= group.universe - group.pickCount %> 只未入选，仅展示每级前 10 条）</summary>
       <div class="detail-body">
         <% group.stages.filter((stage) => stage.eliminated.length).forEach((stage) => { %>
           <div class="elim-block">
-            <h4><%= stage.label %>：淘汰 <%= stage.eliminated.length %> 只</h4>
+            <h4><%= stage.label %>：淘汰 <%= stage.eliminatedTotal %> 只（展示前 <%= stage.eliminated.length %> 条）</h4>
             <% if (stage.reasons.length) { %>
               <ul class="reason-summary">
                 <% stage.reasons.forEach((reason) => { %>

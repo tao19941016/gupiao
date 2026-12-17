@@ -1,14 +1,16 @@
 import { config } from '../server/config/index.js';
 import { openDatabase } from '../server/data/db.js';
-import { STOCK_POOL } from '../server/config/pool.js';
+import { resolvePool } from '../server/data/sync.js';
 import { coverage } from '../server/data/repository.js';
 
+const db = openDatabase(config.dbPath);
+const pool = resolvePool(db, config);
+const report = coverage(db, pool);
+
 /**
- * 输出样本池覆盖率：行业、年报年度数、完整年度、新闻与公告条数、MACD 状态。
+ * 输出全市场覆盖率：行业、年报年度数、完整年度、新闻与公告条数、MACD 状态。
  * 用法：npm run coverage
  */
-const db = openDatabase(config.dbPath);
-const report = coverage(db, STOCK_POOL);
 
 const percent = (part, total) => `${((part / Math.max(1, total)) * 100).toFixed(1)}%`;
 

@@ -52,7 +52,9 @@ export function createApiRouter({ queries, store }) {
     );
   });
 
-  router.get('/recommendations', (req, res) => sendJson(res, queries.recommendations()));
+  router.get('/recommendations', (req, res) =>
+    sendJson(res, queries.recommendations({ includeMembers: String(req.query.includeMembers || '') === '1' })),
+  );
 
   router.get('/disclosures', (req, res) => {
     const { kind = '', q = '', limit = '120' } = req.query;

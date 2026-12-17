@@ -58,7 +58,8 @@ export async function fetchDailyCloses(
   { code, exchange },
   { request = getJson, config = {} } = {},
 ) {
-  const symbol = `${exchange === 'SH' ? 'sh' : 'sz'}${code}`;
+  const prefix = exchange === 'SH' ? 'sh' : exchange === 'BJ' ? 'bj' : 'sz';
+  const symbol = `${prefix}${code}`;
   const url = buildUrl(KLINE_API, { symbol, scale: 240, ma: 'no', datalen: 320 });
   const payload = await request(url, {
     label: `${code} 日线`,

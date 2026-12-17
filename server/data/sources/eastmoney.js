@@ -91,7 +91,8 @@ const SECTOR_STATEMENTS = {
 };
 
 function secucodeOf(code, exchange) {
-  return `${code}.${exchange === 'SH' ? 'SH' : 'SZ'}`;
+  const suffix = exchange === 'SH' ? 'SH' : exchange === 'BJ' ? 'BJ' : 'SZ';
+  return `${code}.${suffix}`;
 }
 
 function num(value) {
@@ -221,6 +222,145 @@ export async function fetchAnnualStatements(
     .slice(-Math.max(2, years));
 }
 
+/** 批量抓取申万行业分类，单次建议 50 只以内。 */
+export async function fetchIndustryBatch(stocks, { request = getJson, config = {} } = {}) {
+  const output = new Map();
+  if (!stocks.length) return output;
+  const secucodes = stocks.map((item) => secucodeOf(item.code, item.exchange));
+  const filter = `(SECUCODE in (${secucodes.map((code) => `"${code}"`).join(',')}))`;
+  for (let page = 1; page <= 5; page += 1) {
+    const url = buildUrl(SECURITIES, {
+      reportName: 'RPT_F10_BASIC_ORGINFO',
+      columns: 'SECUCODE,SECURITY_NAME_ABBR,BOARD_NAME_LEVEL,INDUSTRYCSRC1',
+      filter,
+      pageNumber: page,
+      pageSize: Math.max(100, stocks.length + 10),
+    });
+    const payload = await request(url, { label: `行业分类第 ${page} 页` });
+    const rows = payload?.result?.data || [];
+    for (const row of rows) {
+      const code = String(row.SECUCODE || '').split('.')[0];
+      const levels = String(row.BOARD_NAME_LEVEL || '')
+        .split('-')
+        .map((item) => item.trim())
+        .filter(Boolean);
+      output.set(code, {
+        name: row.SECURITY_NAME_ABBR || null,
+        swL1: levels[0] || null,
+        swL2: levels[1] || null,
+        swL3: levels[2] || null,
+        raw: row.BOARD_NAME_LEVEL || null,
+      });
+    }
+    await sleep(config.fetchDelayMs ?? 0);
+    if (page >= Number(payload?.result?.pages || 1) || rows.length === 0) break;
+  }
+  return output;
+}
+
+/**
+ * 批量抓取多只股票、多个年报年度的三大表。
+ * 返回值：Map(code → 年度记录数组)，字段口径与单只抓取完全一致。
+ */
+export async function fetchAnnualStatementsBatch(
+  { stocks, sector = 'general', dates },
+  { request = getJson, config = {} } = {},
+) {
+  const output = new Map();
+  if (!stocks.length || !dates.length) return output;
+  const preferred = SECTOR_STATEMENTS[sector] || SECTOR_STATEMENTS.general;
+  const fallback = SECTOR_STATEMENTS.general;
+  const secucodes = stocks.map((item) => secucodeOf(item.code, item.exchange));
+  const filter = `(SECUCODE in (${secucodes.map((code) => `"${code}"`).join(',')}))(REPORT_DATE in (${dates
+    .map((date) => `'${date}'`)
+    .join(',')}))`;
+
+  const rowMaps = {};
+  for (const key of ['income', 'balance', 'cashflow']) {
+    const candidates = [preferred[key], fallback[key]].filter(
+      (item, index, list) => item && list.findIndex((other) => other.report === item.report) === index,
+    );
+    let rows = null;
+    let lastError = null;
+    for (const candidate of candidates) {
+      try {
+        rows = [];
+        const pageSize = Math.max(500, stocks.length * dates.length * 2);
+        for (let page = 1; page <= 20; page += 1) {
+          const url = buildUrl(SECURITIES, {
+            reportName: candidate.report,
+            columns: candidate.columns,
+            filter,
+            pageNumber: page,
+            pageSize,
+          });
+          const payload = await request(url, {
+            label: `${sector} ${key} 批量第 ${page} 页`,
+          });
+          const data = payload?.result?.data;
+          if (!Array.isArray(data)) throw new Error(payload?.message || '返回结构异常');
+          rows.push(...data);
+          await sleep(config.fetchDelayMs ?? 0);
+          if (page >= Number(payload?.result?.pages || 1) || data.length === 0) break;
+        }
+        if (!rows.length) throw new Error('批量返回为空');
+        break;
+      } catch (error) {
+        lastError = error;
+        rows = null;
+      }
+    }
+    if (!rows) throw lastError || new Error(`${sector} ${key} 批量抓取失败`);
+    const map = new Map();
+    for (const row of rows) {
+      if (!annualDate(row.REPORT_DATE)) continue;
+      const code = String(row.SECUCODE || '').split('.')[0];
+      map.set(`${code}|${String(row.REPORT_DATE).slice(0, 10)}`, row);
+    }
+    rowMaps[key] = map;
+  }
+
+  for (const item of stocks) {
+    const rows = [];
+    for (const date of [...dates].sort()) {
+      const income = rowMaps.income.get(`${item.code}|${date}`);
+      const balance = rowMaps.balance.get(`${item.code}|${date}`);
+      const cash = rowMaps.cashflow.get(`${item.code}|${date}`);
+      if (!income && !balance && !cash) continue;
+      const record = { reportDate: date, year: Number(date.slice(0, 4)), reportType: '年报' };
+      if (income) {
+        record.revenue = pick(income, preferred.income.revenue);
+        record.operateCost = pick(income, preferred.income.cost);
+        record.parentNetProfit = num(income.PARENT_NETPROFIT);
+        record.deductedNetProfit = num(income.DEDUCT_PARENT_NETPROFIT);
+        record.grossProfit =
+          record.revenue !== null && record.operateCost !== null ? record.revenue - record.operateCost : null;
+      } else {
+        record.revenue = null;
+        record.operateCost = null;
+        record.parentNetProfit = null;
+        record.deductedNetProfit = null;
+        record.grossProfit = null;
+      }
+      if (balance) {
+        record.totalAssets = num(balance.TOTAL_ASSETS);
+        record.totalLiabilities = num(balance.TOTAL_LIABILITIES);
+        record.equityEnd = num(balance.TOTAL_PARENT_EQUITY);
+        record.monetaryFunds = pick(balance, preferred.balance.cash);
+      } else {
+        record.totalAssets = null;
+        record.totalLiabilities = null;
+        record.equityEnd = null;
+        record.monetaryFunds = null;
+      }
+      record.operatingCashFlow = cash ? pick(cash, preferred.cashflow.ocf) : null;
+      rows.push(record);
+    }
+    if (rows.length) output.set(item.code, rows);
+  }
+  return output;
+}
+
 /** 抓取申万行业三级分类（东方财富 F10 行业层级，首段为申万一级）。 */
 export async function fetchIndustry({ code, exchange }, { request = getJson, config = {} } = {}) {
   const url = buildUrl(SECURITIES, {
@@ -247,24 +387,27 @@ export async function fetchIndustry({ code, exchange }, { request = getJson, con
 }
 
 /**
- * 抓取公告列表。按股票清单请求，按通知日期倒序翻页，遇到早于截止日即停止。
+ * 抓取公告列表。codes 为空时抓取全市场；按通知日期倒序翻页，遇到早于截止日即停止。
  */
 export async function fetchAnnouncements(
-  codes,
-  { request = getJson, config = {}, sinceDays = 120, maxPages = 4 } = {},
+  codes = [],
+  { request = getJson, config = {}, sinceDays = 14, maxPages = 150, since } = {},
 ) {
-  const cutoff = new Date(Date.now() - sinceDays * 24 * 3600 * 1000);
+  const cutoff = since
+    ? new Date(`${String(since).slice(0, 10)}T00:00:00+08:00`)
+    : new Date(Date.now() - sinceDays * 24 * 3600 * 1000);
   const codeSet = new Set(codes);
   const items = [];
   for (let page = 1; page <= maxPages; page += 1) {
-    const url = buildUrl(ANNOUNCEMENT, {
+    const params = {
       sr: -1,
       page_size: 100,
       page_index: page,
       ann_type: 'A',
       client_source: 'web',
-      stock_list: codes.join(','),
-    });
+    };
+    if (codes.length) params.stock_list = codes.join(',');
+    const url = buildUrl(ANNOUNCEMENT, params);
     const payload = await request(url, { label: `公告第 ${page} 页` });
     const list = payload?.data?.list;
     if (!Array.isArray(list) || list.length === 0) break;
@@ -274,7 +417,7 @@ export async function fetchAnnouncements(
       if (!noticeDate) continue;
       if (!oldest || noticeDate < oldest) oldest = noticeDate;
       if (new Date(`${noticeDate}T00:00:00+08:00`) < cutoff) continue;
-      const stock = (row.codes || []).find((item) => codeSet.has(item.stock_code));
+      const stock = (row.codes || []).find((item) => (codeSet.size ? codeSet.has(item.stock_code) : true));
       if (!stock) continue;
       const column = row.columns?.[0]?.column_name || '公告';
       items.push({
@@ -299,22 +442,24 @@ export async function fetchAnnouncements(
 }
 
 /**
- * 抓取业绩预告。只保留最新标记为 T 的记录，字段缺失保留 null。
+ * 抓取业绩预告。codes 为空时抓取全市场；只保留最新标记为 T 的记录。
  */
 export async function fetchForecasts(
-  codes,
-  { request = getJson, config = {}, sinceDate } = {},
+  codes = [],
+  { request = getJson, config = {}, sinceDate, maxPages = 40 } = {},
 ) {
-  if (!codes.length) return [];
-  const since = sinceDate || `${new Date().getFullYear() - 1}-01-01`;
-  const codeList = codes.map((code) => `"${code}"`).join(',');
-  const items = [];
-  for (let page = 1; page <= 6; page += 1) {
+  const since = sinceDate || new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const codeFilter = codes.length
+    ? `(SECURITY_CODE in (${codes.map((code) => `"${code}"`).join(',')}))`
+    : '';
+  const filter = `${codeFilter}(NOTICE_DATE>='${since}')(IS_LATEST="T")`;
+  const items = new Map();
+  for (let page = 1; page <= maxPages; page += 1) {
     const url = buildUrl(QUOTE_DATACENTER, {
       reportName: 'RPT_PUBLIC_OP_NEWPREDICT',
       columns:
         'SECURITY_CODE,SECURITY_NAME_ABBR,REPORT_DATE,PREDICT_FINANCE,PREDICT_TYPE,PREDICT_AMT_LOWER,PREDICT_AMT_UPPER,ADD_AMP_LOWER,ADD_AMP_UPPER,PREDICT_CONTENT,NOTICE_DATE,IS_LATEST',
-      filter: `(SECURITY_CODE in (${codeList}))(REPORT_DATE>='${since}')`,
+      filter,
       pageNumber: page,
       pageSize: 500,
       sortColumns: 'NOTICE_DATE',
@@ -326,8 +471,10 @@ export async function fetchForecasts(
       const reportDate = String(row.REPORT_DATE || '').slice(0, 10);
       const noticeDate = String(row.NOTICE_DATE || '').slice(0, 10);
       const metric = row.PREDICT_FINANCE || '业绩预告';
-      items.push({
-        id: `forecast-${row.SECURITY_CODE}-${reportDate}-${metric}-${noticeDate}`,
+      const id = `forecast-${row.SECURITY_CODE}-${reportDate}-${metric}-${noticeDate}`;
+      if (items.has(id)) continue;
+      items.set(id, {
+        id,
         code: row.SECURITY_CODE,
         name: row.SECURITY_NAME_ABBR || null,
         kind: 'forecast',
@@ -350,7 +497,7 @@ export async function fetchForecasts(
     const totalPages = Number(payload?.result?.pages || 1);
     if (page >= totalPages || rows.length === 0) break;
   }
-  return items;
+  return [...items.values()];
 }
 
 export { SOURCE_NAME as EASTMONEY_SOURCE };

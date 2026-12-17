@@ -33,7 +33,7 @@
     <div><dt>最近一次入库</dt><dd><%= h.fmtDateTime(data.batch.ingestedAt) %></dd></div>
     <div><dt>最近校验</dt><dd><%= h.fmtDateTime(data.lastCheckedAt) %></dd></div>
     <div><dt>下次校验</dt><dd><%= data.nextCheckAt ? h.fmtDateTime(data.nextCheckAt) : '定时校验已关闭' %></dd></div>
-    <div><dt>样本覆盖</dt><dd><%= data.counts.pool || 0 %> 只样本 / <%= data.counts.stocks || 0 %> 只有年报 / <%= data.counts.annualReports || 0 %> 份年报</dd></div>
+    <div><dt>样本覆盖</dt><dd><%= data.counts.pool || 0 %> 只股票 / <%= data.counts.stocks || 0 %> 只有年报 / <%= data.counts.annualReports || 0 %> 份年报（页面展示最近 5 年 <%= data.counts.displayAnnualReports || 0 %> 份）</dd></div>
     <div><dt>新闻与公告</dt><dd><%= data.counts.news || 0 %> 条新闻 / <%= data.counts.announcements || 0 %> 条公告 / <%= data.counts.forecasts || 0 %> 条业绩预告</dd></div>
     <div><dt>批次说明</dt><dd><%= data.batch.note %></dd></div>
   </dl>
@@ -133,17 +133,18 @@
 <section class="section card">
   <div class="section-head compact">
     <div>
-      <h2>小池覆盖率</h2>
+      <h2>全市场覆盖率</h2>
       <p class="muted">
-        样本池 <%= data.coverage.poolSize %> 只：<%= data.coverage.stocksWithIndustry %> 只取得申万一级行业，
+        股票池 <%= data.coverage.poolSize %> 只：<%= data.coverage.stocksWithIndustry %> 只取得申万一级行业，
         <%= data.coverage.stocksWithReports %> 只有年报，
-        <%= data.coverage.stocksWithFiveCompleteYears %> 只具备 5 个完整可计算年度。
+        <%= data.coverage.stocksWithFiveCompleteYears %> 只具备 5 个完整可计算年度；
+        不完整 <%= data.coverage.incompleteCount %> 只（下表仅列前 <%= data.coverage.perStock.length %> 只）。
       </p>
     </div>
     <span class="badge badge-blue"><%= data.coverage.reports %> 份年报</span>
   </div>
   <details class="funnel-detail" open>
-    <summary>查看逐只股票覆盖情况</summary>
+    <summary>查看覆盖不完整的股票（按行业 / 年报数排查）</summary>
     <div class="table-wrap">
       <table class="data-table">
         <thead>
@@ -157,6 +158,9 @@
           </tr>
         </thead>
         <tbody>
+          <% if (data.coverage.perStock.length === 0) { %>
+            <tr><td colspan="6" class="empty-cell">全部股票均具备 5 个完整可计算年度。</td></tr>
+          <% } %>
           <% data.coverage.perStock.forEach((row) => { %>
             <tr>
               <td><a class="stock-link" href="/stocks/<%= row.code %>"><%= row.name %></a><span class="code"><%= row.code %></span></td>

@@ -31,8 +31,8 @@ export const SCORE_WEIGHTS = [
 
 /** 申万一级行业名额规则 */
 export const QUOTA_RULE = {
-  industryStandard: '申万一级行业（真实公开分类；第一版为样本池内行业分组）',
-  denominator: '该行业全部 A 股（第一版为样本池内该行业股票数，扩全市场后为全部 A 股）',
+  industryStandard: '申万一级行业（真实公开分类，全市场股票池）',
+  denominator: '该行业全部 A 股（含 ST、次新、未过硬门与无年报者）',
   topRatio: 0.1,
   rounding: 'floor（向下取整，最少 0 个）',
   refill: false,
