@@ -202,6 +202,34 @@ function existingReportState(db) {
   return { yearsByCode, begins };
 }
 
+/** 从已落库的全部年报重建缺失字段清单，保证增量同步后缺失统计仍覆盖全市场。 */
+function rebuildFinancialGaps(db, batchId) {
+  const rows = db.prepare('SELECT code, year, missing_fields FROM financial_reports').all();
+  const minYear = new Map();
+  for (const row of rows) {
+    const year = Number(row.year);
+    if (!minYear.has(row.code) || year < minYear.get(row.code)) minYear.set(row.code, year);
+  }
+  const gaps = [];
+  for (const row of rows) {
+    const fields = row.missing_fields ? JSON.parse(row.missing_fields) : [];
+    for (const field of fields) {
+      // 最早一期仅作为下一期期初净资产的基期，不进入展示窗口
+      if (field === 'equityBegin' && Number(row.year) === minYear.get(row.code)) continue;
+      gaps.push({
+        code: row.code,
+        dataset: 'financials',
+        field,
+        reason: `${row.year} 年年报字段缺失（来源未提供）`,
+        batchId,
+      });
+    }
+  }
+  db.prepare("DELETE FROM gaps WHERE dataset = 'financials'").run();
+  addGaps(db, gaps);
+  return gaps.length;
+}
+
 /**
  * 年报同步：
  * - full：抓取最近 6 个年报年度；已完整的股票自动跳过，支持断点续跑；
@@ -354,6 +382,7 @@ export async function syncFinancials({ db, config = {}, request, logger = consol
   });
 
   addGaps(db, gaps);
+  rebuildFinancialGaps(db, batchId);
   setSyncState(db, 'financials:lastMode', resolvedMode);
   setSyncState(db, 'financials:targetYear', String(targetYear));
   logger.log?.(
