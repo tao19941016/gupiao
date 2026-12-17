@@ -1,0 +1,23 @@
+{
+  "batchId": "SEED-2026-12-17-A",
+  "provider": "seed",
+  "dataMode": "sample",
+  "generatedAt": "2026-12-17T01:00:00.000Z",
+  "ingestedAt": "2026-12-17T01:10:00.000Z",
+  "asOfDate": "2026-12-16",
+  "latestAnnualYear": 2025,
+  "industries": [
+    "电子",
+    "医药生物",
+    "食品饮料",
+    "电力设备",
+    "计算机",
+    "银行"
+  ],
+  "counts": {
+    "stocks": 180,
+    "news": 54,
+    "annualReports": 878
+  },
+  "note": "样例（合成）数据，非真实上市公司数据；用于验证页面、口径与漏斗逻辑。"
+}

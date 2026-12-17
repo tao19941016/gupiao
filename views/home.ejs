@@ -1,0 +1,209 @@
+<%- include('partials/head', { pageTitle: '首页' }) %>
+<%- include('partials/nav', { active: 'home' }) %>
+
+<section class="hero">
+  <div class="hero-copy">
+    <span class="eyebrow">A 股 · 基本面筛选 · 样例数据</span>
+    <h1>先看财报质量，再谈买点</h1>
+    <p>
+      全站按已确认口径输出：ROE 硬门 → 申万一级行业名额 → 硬门复核 → MACD 规则信号。
+      每个结论都能追溯到年报字段、计算过程与批次时间。
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="/recommend">查看推荐与漏斗</a>
+      <a class="btn btn-ghost" href="/methodology">阅读口径说明</a>
+    </div>
+  </div>
+  <div class="hero-panel">
+    <div class="status-row">
+      <div class="status-item">
+        <span class="status-label">数据批次</span>
+        <strong><%= data.batch.batchId %></strong>
+        <small><%= data.batch.dataModeLabel %></small>
+      </div>
+      <div class="status-item">
+        <span class="status-label">最近校验</span>
+        <strong><%= h.fmtDateTime(meta.lastCheckedAt) %></strong>
+        <small><%= meta.refreshIntervalMinutes > 0 ? `每 ${meta.refreshIntervalMinutes} 分钟校验一次` : '定时校验已关闭' %></small>
+      </div>
+      <div class="status-item">
+        <span class="status-label">下次校验</span>
+        <strong><%= meta.nextCheckAt ? h.fmtDateTime(meta.nextCheckAt) : '—' %></strong>
+        <small>样例批次固定，校验只做一致性重算</small>
+      </div>
+    </div>
+    <div class="status-row">
+      <div class="status-item">
+        <span class="status-label">股票池</span>
+        <strong><%= data.batch.counts.stocks %> 只</strong>
+        <small><%= meta.industries.length %> 个申万一级行业（样例）</small>
+      </div>
+      <div class="status-item">
+        <span class="status-label">年报样本</span>
+        <strong><%= data.batch.counts.annualReports %> 份</strong>
+        <small>最近报告期 <%= data.latestAnnualYear %> 年</small>
+      </div>
+      <div class="status-item">
+        <span class="status-label">新闻</span>
+        <strong><%= data.batch.counts.news %> 条</strong>
+        <small>标题 / 摘要 / 外链，无站内正文</small>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div>
+      <h2>今日漏斗总览</h2>
+      <p class="muted">全 A 样例池 → 五级关卡。行业名额在行业内计算，不做跨行业全局排序。</p>
+    </div>
+    <a class="link-more" href="/recommend">查看逐行业明细 →</a>
+  </div>
+  <div class="funnel-cards">
+    <% const stages = [
+      { label: '全 A 样本', value: data.totals.universe, note: '行业内全部股票' },
+      { label: 'ROE 硬门', value: data.totals.roePass, note: '五年 20% / 单年 10% / 极差 20pp' },
+      { label: '行业名额', value: data.totals.quota, note: '各行业前 10%，向下取整' },
+      { label: '硬门复核', value: data.totals.recheck, note: '按展示数据重跑校验' },
+      { label: 'MACD 买点', value: data.totals.picks, note: '零轴上方金叉' }
+    ]; %>
+    <% stages.forEach((stage, index) => { %>
+      <div class="funnel-card">
+        <span class="funnel-step">第 <%= index + 1 %> 级</span>
+        <strong><%= stage.value %></strong>
+        <span class="funnel-name"><%= stage.label %></span>
+        <small><%= stage.note %></small>
+        <% if (index > 0) { %>
+          <span class="funnel-drop">淘汰 <%= stages[index - 1].value - stage.value %></span>
+        <% } else { %>
+          <span class="funnel-drop is-base">分母</span>
+        <% } %>
+      </div>
+    <% }) %>
+  </div>
+  <p class="footnote">
+    说明：名额不递补，复核或 MACD 淘汰后空缺保留。当前共 <%= data.totals.industries %> 个行业、<%= data.totals.picks %> 只标的通过全部关卡。
+  </p>
+</section>
+
+<div class="grid-2">
+  <section class="section card">
+    <div class="section-head compact">
+      <div>
+        <h2>最新财经新闻</h2>
+        <p class="muted">仅标题、摘要、来源、发布时间、入库时间与外链。</p>
+      </div>
+      <a class="link-more" href="/news">全部新闻 →</a>
+    </div>
+    <ul class="news-list compact">
+      <% data.news.forEach((item) => { %>
+        <li class="news-item">
+          <div class="news-meta">
+            <span class="tag"><%= item.source %></span>
+            <time datetime="<%= item.publishedAt %>"><%= h.fmtDateTime(item.publishedAt) %></time>
+            <span class="muted">入库 <%= h.fmtDateTime(item.ingestedAt) %></span>
+          </div>
+          <h3><a href="<%= item.url %>" target="_blank" rel="noopener noreferrer nofollow"><%= item.title %></a></h3>
+          <p><%= item.summary %></p>
+        </li>
+      <% }) %>
+    </ul>
+  </section>
+
+  <section class="section card">
+    <div class="section-head compact">
+      <div>
+        <h2>推荐概览（按行业分组）</h2>
+        <p class="muted">仅在申万一级行业内排序，不提供跨行业推荐榜。</p>
+      </div>
+      <a class="link-more" href="/recommend">进入推荐页 →</a>
+    </div>
+    <div class="industry-list">
+      <% data.groups.forEach((group) => { %>
+        <div class="industry-row">
+          <div class="industry-name">
+            <strong><%= group.industry %></strong>
+            <small>样本 <%= group.universe %> · 名额 <%= group.quota %></small>
+          </div>
+          <div class="industry-picks">
+            <% if (group.pickCount === 0) { %>
+              <span class="muted">本轮无标的通过全部关卡</span>
+            <% } else { %>
+              <span class="badge badge-green"><%= group.pickCount %> 只</span>
+              <% group.picks.forEach((pick) => { %>
+                <a class="mini-pick" href="/stocks/<%= pick.code %>"><%= pick.name %></a>
+              <% }) %>
+            <% } %>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+    <div class="callout callout-info">
+      推荐结果是规则筛选的机械输出，不是买卖建议；MACD 仅展示信号标签，不展示任何行情数值。
+    </div>
+  </section>
+</div>
+
+<section class="section card">
+  <div class="section-head compact">
+    <div>
+      <h2>最新年报样本（ROE 降序）</h2>
+      <p class="muted">扣非归母净利润、平均净资产与 ROE 均按年报口径现算。</p>
+    </div>
+    <a class="link-more" href="/financials">财报中心 →</a>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>股票</th><th>行业</th><th>报告期</th><th class="num">扣非归母净利润</th><th class="num">平均净资产</th><th class="num">ROE</th><th>ROE 硬门</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% data.recentReports.forEach((row) => { %>
+          <tr>
+            <td><a class="stock-link" href="/stocks/<%= row.code %>"><%= row.name %></a><span class="code"><%= row.code %></span></td>
+            <td><%= row.industry %></td>
+            <td><%= row.year %> 年</td>
+            <td class="num"><%= h.fmtYi(row.deductedNetProfit) %></td>
+            <td class="num"><%= h.fmtYi(row.avgEquity) %></td>
+            <td class="num strong"><%= h.fmtPct(row.roe, 2) %></td>
+            <td>
+              <% if (row.gatePassed) { %><span class="badge badge-green">通过</span><% } else { %><span class="badge badge-gray">未通过</span><% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div>
+      <h2>规则速览</h2>
+      <p class="muted">口径已在需求阶段确认，本站不做任何调整。</p>
+    </div>
+    <a class="link-more" href="/methodology">完整口径 →</a>
+  </div>
+  <div class="grid-3">
+    <article class="card rule-card">
+      <h3>ROE 硬门</h3>
+      <p>扣非归母净利润 ÷ 期初期末平均净资产，年报口径。五年平均 ≥ <%= roeRule.minAverage %>%，每个有效年份 ≥ <%= roeRule.minEachValidYear %>%，极差 ≤ <%= roeRule.maxSpread %> 个百分点，至少 <%= roeRule.minValidYears %> 年有效。</p>
+      <a href="/methodology#roe">查看公式与无效年份处理 →</a>
+    </article>
+    <article class="card rule-card">
+      <h3>行业名额</h3>
+      <p>申万一级行业，行业内全部 A 股为分母，取前 <%= (quotaRule.topRatio * 100).toFixed(0) %>%，名额向下取整；只在行业内按 TEAM-W1 得分排序。</p>
+      <a href="/methodology#quota">查看名额与递补规则 →</a>
+    </article>
+    <article class="card rule-card">
+      <h3>MACD 买点</h3>
+      <p>参数 <%= macdRule.fast %>/<%= macdRule.slow %>/<%= macdRule.signal %>。仅输出“零轴上方金叉”等规则信号与信号日期，不展示 DIF/DEA、收盘价或 K 线。</p>
+      <a href="/methodology#macd">查看信号判定 →</a>
+    </article>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

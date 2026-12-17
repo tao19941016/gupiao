@@ -1,0 +1,237 @@
+<%- include('partials/head', { pageTitle: `${stock.name} 详情` }) %>
+<%- include('partials/nav', { active: 'recommend' }) %>
+
+<nav class="breadcrumb">
+  <a href="/recommend">推荐股票</a>
+  <span>/</span>
+  <a href="/recommend#industry-<%= group.groupIndex %>"><%= stock.industry %></a>
+  <span>/</span>
+  <span><%= stock.name %></span>
+</nav>
+
+<section class="section-head page-head">
+  <div>
+    <span class="eyebrow">STOCK DETAIL · NO QUOTE DATA</span>
+    <h1><%= stock.name %> <span class="code-inline"><%= stock.code %></span></h1>
+    <p class="muted">
+      <%= stock.industry %> · <%= stock.listedBoard %> · 最近报告期 <%= stock.latestYear %> 年年报。
+      本页只展示财务口径与规则结果，<strong>不展示股价、涨跌幅、成交、市值，也不绘制 K 线</strong>。
+    </p>
+  </div>
+  <div class="head-meta">
+    <% if (stock.funnel.recommended) { %>
+      <span class="badge badge-green">通过全部关卡</span>
+    <% } else { %>
+      <span class="badge badge-gray">未进入推荐名单</span>
+    <% } %>
+    <span class="muted"><%= group.industry %> 行业内排名 第 <%= stock.funnel.rankInIndustry %> / <%= group.universe %> · 名额 <%= group.quota %></span>
+  </div>
+</section>
+
+<section class="metric-grid">
+  <div class="metric-card">
+    <span>五年平均 ROE</span>
+    <strong><%= h.fmtPct(stock.roeGate.average, 2) %></strong>
+    <small>有效年份 <%= stock.roeGate.validYearCount %> 年</small>
+  </div>
+  <div class="metric-card">
+    <span>最新扣非归母净利润</span>
+    <strong><%= h.fmtYi(stock.latestMetrics.deductedNetProfit) %></strong>
+    <small><%= stock.latestYear %> 年年报</small>
+  </div>
+  <div class="metric-card">
+    <span>最新平均净资产</span>
+    <strong><%= h.fmtYi(stock.latestMetrics.avgEquity) %></strong>
+    <small>期初与期末均值</small>
+  </div>
+  <div class="metric-card">
+    <span>TEAM-W1 综合得分</span>
+    <strong><%= h.fmtNumber(stock.score.total, 1) %></strong>
+    <small>行业内百分位加权 / 100</small>
+  </div>
+  <div class="metric-card">
+    <span>MACD 信号</span>
+    <strong class="signal-text"><%= stock.macd.signal === 'buy' ? '买点' : stock.macd.signal === 'hold' ? '多头' : stock.macd.signal === 'wait' ? '无买点' : '待定' %></strong>
+    <small><%= stock.macd.label %></small>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="section card">
+    <div class="section-head compact">
+      <div>
+        <h2>五年 ROE 逐年值</h2>
+        <p class="muted">ROE = 扣非归母净利润 ÷ 期初期末平均净资产（年报口径）。</p>
+      </div>
+      <span class="badge badge-blue">近 5 个年度</span>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>年度</th>
+            <th class="num">扣非归母净利润</th>
+            <th class="num">期初净资产</th>
+            <th class="num">期末净资产</th>
+            <th class="num">平均净资产</th>
+            <th class="num">ROE</th>
+            <th>有效性</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% stock.years.forEach((year) => { %>
+            <tr class="<%= year.roeValid ? '' : 'row-invalid' %>">
+              <td><%= year.year %> 年</td>
+              <td class="num"><%= h.fmtYi(year.deductedNetProfit) %></td>
+              <td class="num"><%= h.fmtYi(year.equityBegin) %></td>
+              <td class="num"><%= h.fmtYi(year.equityEnd) %></td>
+              <td class="num"><%= h.fmtYi(year.avgEquity) %></td>
+              <td class="num strong"><%= h.fmtPct(year.roe, 2) %></td>
+              <td>
+                <% if (year.roeValid) { %>
+                  <span class="badge badge-green">有效</span>
+                <% } else { %>
+                  <span class="badge badge-gray" title="<%= year.roeReason %>">无效</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% if (stock.roeGate.invalidYears.length) { %>
+      <div class="callout callout-warn">
+        无效年份：<% stock.roeGate.invalidYears.forEach((year) => { %><%= year.year %> 年（<%= year.reason %>）；<% }) %>
+        无效年份不参与均值与极差计算，也不计入有效年数。
+      </div>
+    <% } %>
+  </section>
+
+  <section class="section card">
+    <div class="section-head compact">
+      <div>
+        <h2>ROE 硬门判定</h2>
+        <p class="muted">五年平均 ≥ <%= roeRule.minAverage %>%、单年 ≥ <%= roeRule.minEachValidYear %>%、极差 ≤ <%= roeRule.maxSpread %> 个百分点、至少 <%= roeRule.minValidYears %> 年有效。</p>
+      </div>
+      <% if (stock.roeGate.passed) { %>
+        <span class="badge badge-green">通过</span>
+      <% } else { %>
+        <span class="badge badge-red">未通过</span>
+      <% } %>
+    </div>
+    <ul class="check-list">
+      <% stock.roeGate.checks.forEach((check) => { %>
+        <li class="<%= check.passed ? 'is-pass' : 'is-fail' %>">
+          <span class="check-icon"><%= check.passed ? '✓' : '✕' %></span>
+          <div>
+            <strong><%= check.label %></strong>
+            <small><%= check.detail %></small>
+          </div>
+        </li>
+      <% }) %>
+    </ul>
+    <dl class="summary-list">
+      <div><dt>五年平均</dt><dd><%= h.fmtPct(stock.roeGate.average, 2) %></dd></div>
+      <div><dt>最高 / 最低</dt><dd><%= h.fmtPct(stock.roeGate.highest, 2) %> / <%= h.fmtPct(stock.roeGate.lowest, 2) %></dd></div>
+      <div><dt>极差</dt><dd><%= stock.roeGate.spread === null ? '—' : `${stock.roeGate.spread.toFixed(2)} 个百分点` %></dd></div>
+      <div><dt>有效年份</dt><dd><%= stock.roeGate.validYearCount %> 年</dd></div>
+    </dl>
+  </section>
+</div>
+
+<section class="section card">
+  <div class="section-head compact">
+    <div>
+      <h2>TEAM-W1 评分拆解</h2>
+      <p class="muted">各项指标按<%= stock.industry %>行业内全部股票百分位折算 0~100 分后加权；缺失指标按 0 分计，权重不重分配。</p>
+    </div>
+    <span class="badge badge-blue">总分 <%= h.fmtNumber(stock.score.total, 1) %> / 100</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>指标</th>
+          <th class="num">原始值</th>
+          <th class="num">行业百分位</th>
+          <th class="num">权重</th>
+          <th class="num">加权得分</th>
+          <th>口径</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% stock.score.components.forEach((item) => { %>
+          <tr>
+            <td><%= item.label %></td>
+            <td class="num">
+              <%= item.unit === '%' ? h.fmtPct(item.value, 2) : (item.unit === '次' ? `${h.fmtNumber(item.value, 3)} 次` : h.fmtNumber(item.value, 2)) %>
+            </td>
+            <td class="num"><%= item.percentile === null ? '缺失' : h.fmtNumber(item.percentile, 1) %></td>
+            <td class="num"><%= item.weight %>%</td>
+            <td class="num strong"><%= h.fmtNumber(item.points, 1) %></td>
+            <td class="cell-desc"><%= item.describe %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="section card">
+    <div class="section-head compact">
+      <div>
+        <h2>推荐理由 / 失败原因</h2>
+        <p class="muted">按漏斗逐级记录，结论可复核。</p>
+      </div>
+    </div>
+    <% if (stock.funnel.recommended) { %>
+      <ul class="reason-list is-good">
+        <% stock.recommendationReasons.forEach((reason) => { %>
+          <li><%= reason %></li>
+        <% }) %>
+      </ul>
+    <% } else { %>
+      <div class="callout callout-warn">该股票未通过全部关卡，未进入推荐名单。失败原因如下：</div>
+      <ul class="reason-list is-bad">
+        <% (stock.funnel.failureReasons.length ? stock.funnel.failureReasons : ['未通过规则筛选']).forEach((reason) => { %>
+          <li><%= reason %></li>
+        <% }) %>
+      </ul>
+      <div class="mini-funnel">
+        <span class="<%= stock.funnel.inRoePassers ? 'is-pass' : 'is-fail' %>">ROE 硬门</span>
+        <span class="<%= stock.funnel.inQuota ? 'is-pass' : 'is-fail' %>">行业名额</span>
+        <span class="<%= stock.funnel.recheckPassed ? 'is-pass' : 'is-fail' %>">硬门复核</span>
+        <span class="<%= stock.funnel.macdPassed ? 'is-pass' : 'is-fail' %>">MACD</span>
+      </div>
+    <% } %>
+  </section>
+
+  <section class="section card">
+    <div class="section-head compact">
+      <div>
+        <h2>MACD 规则信号</h2>
+        <p class="muted">参数 <%= macdRule.fast %> / <%= macdRule.slow %> / <%= macdRule.signal %>，仅输出信号标签与日期。</p>
+      </div>
+    </div>
+    <div class="macd-card signal-<%= stock.macd.signal %>">
+      <strong><%= stock.macd.label %></strong>
+      <p>信号日期：<%= stock.macd.signalDate || '—' %><% if (stock.macd.crossTradingDaysAgo !== undefined) { %>（距最新交易日 <%= stock.macd.crossTradingDaysAgo %> 个交易日）<% } %></p>
+      <p class="muted"><%= macdRule.buySignal %></p>
+    </div>
+    <p class="footnote">
+      为遵守“不展示行情”的产品约束，本页不展示收盘价、DIF/DEA 数值、成交量或 K 线；信号由服务端按样例序列计算后只保留标签。
+    </p>
+    <div class="callout callout-info">
+      数据批次 <%= meta.batch.batchId %>｜最近校验 <%= h.fmtDateTime(meta.lastCheckedAt) %>｜报告期 <%= stock.latestYear %> 年
+    </div>
+  </section>
+</div>
+
+<div class="page-actions">
+  <a class="btn btn-ghost" href="/recommend#industry-<%= group.groupIndex %>">返回推荐列表</a>
+  <a class="btn btn-ghost" href="/methodology">查看计算口径</a>
+  <a class="btn btn-ghost" href="/data-sources">查看数据来源</a>
+</div>
+
+<%- include('partials/footer') %>

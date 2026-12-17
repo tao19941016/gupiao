@@ -1,0 +1,15 @@
+<%- include('partials/head', { pageTitle: '服务异常' }) %>
+<%- include('partials/nav', { active: '' }) %>
+
+<section class="section card empty-state">
+  <span class="eyebrow">ERROR</span>
+  <h1>页面加载失败</h1>
+  <p>数据加载或页面渲染出现异常，已保留错误信息供排查。</p>
+  <pre class="error-detail"><%= message %></pre>
+  <div class="hero-actions">
+    <a class="btn btn-primary" href="javascript:location.reload()">重新加载</a>
+    <a class="btn btn-ghost" href="/">返回首页</a>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

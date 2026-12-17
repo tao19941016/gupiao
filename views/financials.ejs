@@ -1,0 +1,132 @@
+<%- include('partials/head', { pageTitle: '财报中心' }) %>
+<%- include('partials/nav', { active: 'financials' }) %>
+
+<section class="section-head page-head">
+  <div>
+    <span class="eyebrow">FINANCIALS</span>
+    <h1>财报中心</h1>
+    <p class="muted">
+      年报口径的扣非归母净利润、期初/期末/平均净资产与派生指标。所有指标由原始字段现算，
+      数据来自样例批次 <%= data.batch ? data.batch.batchId : meta.batch.batchId %>。
+    </p>
+  </div>
+  <div class="head-meta">
+    <span class="badge badge-blue">共 <%= data.total %> 条</span>
+    <span class="muted">最近报告期 <%= meta.latestAnnualYear %> 年</span>
+  </div>
+</section>
+
+<form class="filter-bar" id="financial-filter" method="get" action="/financials" data-api="/api/financials">
+  <label class="field field-grow">
+    <span>搜索</span>
+    <input type="search" name="q" value="<%= query.q %>" placeholder="股票代码、名称或行业" autocomplete="off">
+  </label>
+  <label class="field">
+    <span>行业</span>
+    <select name="industry">
+      <option value="">全部行业</option>
+      <% data.industries.forEach((industry) => { %>
+        <option value="<%= industry %>" <%= query.industry === industry ? 'selected' : '' %>><%= industry %></option>
+      <% }) %>
+    </select>
+  </label>
+  <label class="field">
+    <span>报告期</span>
+    <select name="year">
+      <option value="">各股最新年报</option>
+      <% data.years.forEach((year) => { %>
+        <option value="<%= year %>" <%= String(query.year) === String(year) ? 'selected' : '' %>><%= year %> 年</option>
+      <% }) %>
+    </select>
+  </label>
+  <label class="field">
+    <span>排序</span>
+    <select name="sort">
+      <option value="roe" <%= query.sort === 'roe' ? 'selected' : '' %>>ROE 降序</option>
+      <option value="deductedNetProfit" <%= query.sort === 'deductedNetProfit' ? 'selected' : '' %>>扣非净利润降序</option>
+      <option value="netMargin" <%= query.sort === 'netMargin' ? 'selected' : '' %>>净利率降序</option>
+      <option value="debtRatio" <%= query.sort === 'debtRatio' ? 'selected' : '' %>>负债率升序</option>
+      <option value="code" <%= query.sort === 'code' ? 'selected' : '' %>>代码升序</option>
+    </select>
+  </label>
+  <div class="filter-actions">
+    <button class="btn btn-primary" type="submit">应用</button>
+    <a class="btn btn-ghost" href="/financials">重置</a>
+  </div>
+</form>
+
+<div class="list-status" id="financial-status" aria-live="polite">
+  共 <strong><%= data.total %></strong> 条，第 <%= data.page %> / <%= data.totalPages %> 页
+</div>
+
+<div class="table-wrap">
+  <table class="data-table" id="financial-table">
+    <thead>
+      <tr>
+        <th>股票</th>
+        <th>行业</th>
+        <th>报告期</th>
+        <th class="num">扣非归母净利润</th>
+        <th class="num">平均净资产</th>
+        <th class="num">ROE</th>
+        <th class="num">净利率</th>
+        <th class="num">负债率</th>
+        <th>ROE 硬门</th>
+      </tr>
+    </thead>
+    <tbody id="financial-body">
+      <% data.items.forEach((row) => { %>
+        <tr>
+          <td>
+            <a class="stock-link" href="/stocks/<%= row.code %>"><%= row.name %></a>
+            <span class="code"><%= row.code %></span>
+          </td>
+          <td><%= row.industry %></td>
+          <td class="nowrap"><%= row.year %> 年<small class="cell-note"><%= row.reportType %></small></td>
+          <td class="num"><%= h.fmtYi(row.deductedNetProfit) %></td>
+          <td class="num"><%= h.fmtYi(row.avgEquity) %></td>
+          <td class="num strong"><%= h.fmtPct(row.roe, 2) %></td>
+          <td class="num"><%= h.fmtPct(row.netMargin) %></td>
+          <td class="num"><%= h.fmtPct(row.debtRatio) %></td>
+          <td>
+            <% if (row.gatePassed) { %>
+              <span class="badge badge-green" title="五年 ROE 硬门综合结果">通过（均值 <%= h.fmtPct(row.gateAverage) %>）</span>
+            <% } else { %>
+              <span class="badge badge-gray" title="五年 ROE 硬门综合结果，不只看最新年度">未通过</span>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<nav class="pagination" id="financial-pagination" aria-label="分页">
+  <% const pageParams = (page) => {
+    const params = new URLSearchParams({ q: query.q, industry: query.industry, year: query.year, sort: query.sort, page: String(page) });
+    return `/financials?${params.toString()}`;
+  }; %>
+  <a class="page-link <%= data.page <= 1 ? 'is-disabled' : '' %>" href="<%= pageParams(Math.max(1, data.page - 1)) %>">上一页</a>
+  <span class="page-info">第 <%= data.page %> / <%= data.totalPages %> 页</span>
+  <a class="page-link <%= data.page >= data.totalPages ? 'is-disabled' : '' %>" href="<%= pageParams(Math.min(data.totalPages, data.page + 1)) %>">下一页</a>
+</nav>
+
+<section class="section card p1-reserved">
+  <div class="p1-head">
+    <div>
+      <h2>业绩预告与业绩公告</h2>
+      <p class="muted">独立页面属 P1 范围，本阶段不展示具体内容。</p>
+    </div>
+    <span class="badge badge-amber">P1 规划中</span>
+  </div>
+  <p>
+    导航入口与数据适配接口已预留：接入后在数据层新增预告/公告数据源，
+    复用本页的批次、更新时间和缺失数据处理机制；不接入前不展示任何推测数据。
+  </p>
+</section>
+
+<div class="callout callout-info">
+  财报数据以年报为准；业绩快报、预告等未经审计数据不进入 ROE 硬门计算。页面不展示股价、市值、成交等行情字段。
+</div>
+
+<%- include('partials/footer') %>

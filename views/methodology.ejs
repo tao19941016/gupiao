@@ -1,0 +1,208 @@
+<%- include('partials/head', { pageTitle: '口径说明' }) %>
+<%- include('partials/nav', { active: 'methodology' }) %>
+
+<section class="section-head page-head">
+  <div>
+    <span class="eyebrow">METHODOLOGY</span>
+    <h1>口径说明</h1>
+    <p class="muted">
+      本页固定记录已确认的计算口径与展示边界。规则版本 <strong><%= rulesVersion %></strong>，
+      页面、接口与推荐结果都使用同一套实现，未做任何口径调整。
+    </p>
+  </div>
+  <div class="head-meta">
+    <span class="badge badge-blue">规则版本 <%= rulesVersion %></span>
+  </div>
+</section>
+
+<nav class="toc card">
+  <strong>目录</strong>
+  <a href="#boundary">数据边界</a>
+  <a href="#roe">ROE 硬门</a>
+  <a href="#score">金字塔评分</a>
+  <a href="#quota">行业分组与名额</a>
+  <a href="#funnel">五级漏斗</a>
+  <a href="#macd">MACD 参数</a>
+  <a href="#version">版本与数据</a>
+</nav>
+
+<section class="section card" id="boundary">
+  <h2>一、数据与展示边界</h2>
+  <div class="grid-2">
+    <div>
+      <h3>全站不展示的字段</h3>
+      <ul class="bullet-list">
+        <li>股价、收盘价、开盘价、最高价、最低价、前收盘价</li>
+        <li>涨跌幅、成交量、成交额、换手率、振幅</li>
+        <li>总市值、流通市值、估值倍数（PE / PB / PS 等）</li>
+        <li>买卖盘口、K 线、分时数据</li>
+      </ul>
+      <p class="muted">
+        接口响应同样不返回上述字段：数据层只保存财务与规则字段，并在响应出口做递归字段脱敏，测试会对所有接口做扫描。
+      </p>
+    </div>
+    <div>
+      <h3>新闻字段白名单</h3>
+      <ul class="bullet-list">
+        <li>标题、摘要、来源</li>
+        <li>发布时间、入库时间</li>
+        <li>站外链接（不做站内正文）</li>
+      </ul>
+      <p class="muted">
+        新闻不含正文，也不含任何价格、成交或市值信息；外链跳转后内容由原站点负责。
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="section card" id="roe">
+  <h2>二、ROE 硬门（年报口径）</h2>
+  <div class="formula-box">
+    <code>ROE = 扣非归母净利润 ÷ ((期初净资产 + 期末净资产) ÷ 2) × 100%</code>
+    <p>只使用年度报告数据；业绩快报、业绩预告、单季度数据均不参与计算。</p>
+  </div>
+
+  <div class="grid-2">
+    <div>
+      <h3>判定条件（同时满足）</h3>
+      <ol class="number-list">
+        <li>最近 5 个年度中，有效年份的平均 ROE ≥ <strong><%= roeRule.minAverage %>%</strong></li>
+        <li>每个有效年份的 ROE ≥ <strong><%= roeRule.minEachValidYear %>%</strong></li>
+        <li>有效年份的最高与最低 ROE 差值 ≤ <strong><%= roeRule.maxSpread %> 个百分点</strong></li>
+        <li>有效年份数量 ≥ <strong><%= roeRule.minValidYears %> 年</strong></li>
+        <li>期初或期末净资产 ≤ 0 的年份为无效年份，不计入上述任何统计</li>
+      </ol>
+    </div>
+    <div>
+      <h3>有效年份与缺失处理</h3>
+      <ul class="bullet-list">
+        <li>有效年份：扣非归母净利润、期初净资产、期末净资产均存在，且期初、期末净资产均 &gt; 0。</li>
+        <li>负净资产年份：直接判为无效，不参与均值、极差、有效年数计算。</li>
+        <li>数据缺失年份：同样记为无效；有效年数不足 3 年即不通过。</li>
+        <li>不通过时会逐条输出原因（哪一年、哪项条件、实际数值），可在个股详情页复核。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>计算示例</h3>
+  <div class="example-box">
+    <p>某年扣非归母净利润 2.40 亿元，期初净资产 8.00 亿元，期末净资产 10.00 亿元：</p>
+    <code>平均净资产 = (8.00 + 10.00) ÷ 2 = 9.00 亿元；ROE = 2.40 ÷ 9.00 = 26.67%</code>
+    <p class="muted">该年份有效。若期初或期末任一项为负，则该年份直接无效，即使 ROE 数值看起来很高。</p>
+  </div>
+</section>
+
+<section class="section card" id="score">
+  <h2>三、金字塔评分（TEAM-W1）</h2>
+  <p class="muted">
+    权重合计 100%。每个指标先转换为所属申万一级行业内的百分位（0~100），再乘以权重求和。
+    百分位 = (小于该值的样本数 + 0.5 × 等于该值的样本数) ÷ 行业内有效样本数 × 100；
+    负债率为反向指标，百分位取 100 − 上述值。缺失指标该项按 0 分计入，权重不重新分配。
+  </p>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>指标</th><th class="num">权重</th><th>方向</th><th>计算口径</th></tr>
+      </thead>
+      <tbody>
+        <% weights.forEach((item) => { %>
+          <tr>
+            <td><%= item.label %></td>
+            <td class="num strong"><%= item.weight %>%</td>
+            <td><%= item.direction === 'higher' ? '越高越好' : '越低越好' %></td>
+            <td class="cell-desc"><%= item.describe %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <p class="footnote">
+    得分只用于行业内名额排序，不构成跨行业比较；得分高低不代表未来收益。
+  </p>
+</section>
+
+<section class="section card" id="quota">
+  <h2>四、行业分组与名额</h2>
+  <ul class="bullet-list">
+    <li>分组标准：<%= quotaRule.industryStandard %>。当前样例池包含 <%= meta.industries.join('、') %>。</li>
+    <li>分母：<%= quotaRule.denominator %>。</li>
+    <li>名额：行业样本数 × <%= (quotaRule.topRatio * 100).toFixed(0) %>，<%= quotaRule.rounding %>。</li>
+    <li>排序：<%= quotaRule.ranking %>。</li>
+    <li>递补：<%= quotaRule.refillNote %>。</li>
+  </ul>
+  <div class="example-box">
+    <p>名额示例：</p>
+    <code>行业样本 46 只 → 46 × 10% = 4.6 → 名额 4 个；行业样本 12 只 → 1.2 → 名额 1 个</code>
+    <p class="muted">名额在 ROE 硬门通过者中按 TEAM-W1 得分从高到低分配，随后仍要逐条通过硬门复核与 MACD 关卡。</p>
+  </div>
+</section>
+
+<section class="section card" id="funnel">
+  <h2>五、五级漏斗定义</h2>
+  <ol class="pipeline-list">
+    <li>
+      <strong>全 A 样本</strong>
+      <span>该申万一级行业内全部 A 股数量，作为行业名额的分母；样例阶段为样例池内该行业股票数。</span>
+    </li>
+    <li>
+      <strong>ROE 硬门</strong>
+      <span>按上述五年 ROE 规则逐只判定，输出通过人数与未通过原因（均值不足、单年不足、极差超限、有效年份不足、负净资产）。</span>
+    </li>
+    <li>
+      <strong>行业名额</strong>
+      <span>通过 ROE 硬门的股票按 TEAM-W1 得分在行业内排序，取行业名额数；落选者记录名次与名额数。</span>
+    </li>
+    <li>
+      <strong>硬门复核</strong>
+      <span>对即将展示给用户的年报数据重跑 ROE 硬门与字段完整性校验，防止缓存与展示数据不一致；不通过的空缺名额不递补。</span>
+    </li>
+    <li>
+      <strong>MACD 买入信号</strong>
+      <span>复核通过者再判断规则买点，无买点者淘汰并记录信号状态；最终剩余为推荐名单。</span>
+    </li>
+  </ol>
+</section>
+
+<section class="section card" id="macd">
+  <h2>六、MACD 参数与买入时机</h2>
+  <div class="grid-2">
+    <div>
+      <h3>参数</h3>
+      <dl class="summary-list">
+        <div><dt>快线 EMA</dt><dd><%= macdRule.fast %></dd></div>
+        <div><dt>慢线 EMA</dt><dd><%= macdRule.slow %></dd></div>
+        <div><dt>信号线 DEA</dt><dd><%= macdRule.signal %></dd></div>
+        <div><dt>数据单位</dt><dd><%= macdRule.barUnit %></dd></div>
+      </dl>
+      <code class="inline-code">DIF = EMA(12) − EMA(26)；DEA = EMA(9, DIF)；柱 = 2 × (DIF − DEA)</code>
+    </div>
+    <div>
+      <h3>买入时机规则</h3>
+      <p><%= macdRule.buySignal %>。</p>
+      <p class="muted"><%= macdRule.displayPolicy %>。</p>
+      <ul class="bullet-list">
+        <li>仅三种展示状态：买点 / 多头（非新买点）/ 无买点。</li>
+        <li>信号日期可以展示，但 DIF、DEA、柱值、收盘价一律不展示。</li>
+        <li>信号为机械规则输出，不预测收益，不构成投资建议。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section card" id="version">
+  <h2>七、版本与数据</h2>
+  <dl class="summary-list wide">
+    <div><dt>规则版本</dt><dd><%= rulesVersion %></dd></div>
+    <div><dt>数据批次</dt><dd><%= meta.batch.batchId %></dd></div>
+    <div><dt>数据模式</dt><dd><%= meta.batch.dataModeLabel %>（未接入实时数据源）</dd></div>
+    <div><dt>最近报告期</dt><dd><%= meta.latestAnnualYear %> 年年报</dd></div>
+    <div><dt>最近校验</dt><dd><%= h.fmtDateTime(meta.lastCheckedAt) %></dd></div>
+    <div><dt>股票池</dt><dd><%= meta.batch.counts.stocks %> 只样例股票 / <%= meta.batch.counts.annualReports %> 份年报</dd></div>
+  </dl>
+  <div class="callout callout-warn">
+    已确认规则不做修改：ROE 阈值、TEAM-W1 权重、行业名额比例、MACD 参数均按上表执行。
+    如需调整，应先更新口径版本并在数据来源页记录变更批次。
+  </div>
+</section>
+
+<%- include('partials/footer') %>

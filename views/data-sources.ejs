@@ -1,0 +1,117 @@
+<%- include('partials/head', { pageTitle: '数据来源与更新时间' }) %>
+<%- include('partials/nav', { active: 'sources' }) %>
+
+<section class="section-head page-head">
+  <div>
+    <span class="eyebrow">DATA PROVENANCE</span>
+    <h1>数据来源与更新时间</h1>
+    <p class="muted">
+      第一阶段不接实时数据源，全部数据来自样例批次。下表列出计划中的数据源、更新频率与授权状态，
+      接入前不会展示任何真实行情或未经验证的数据。
+    </p>
+  </div>
+  <div class="head-meta">
+    <span class="badge badge-amber">样例数据</span>
+    <span class="muted">批次 <%= data.batch.batchId %></span>
+  </div>
+</section>
+
+<section class="section card">
+  <div class="section-head compact">
+    <div>
+      <h2>当前批次</h2>
+      <p class="muted">批次元数据由数据适配器提供，页面与接口共用同一份。</p>
+    </div>
+    <span class="badge <%= meta.status === 'ready' ? 'badge-green' : 'badge-gray' %>">状态：<%= meta.status === 'ready' ? '正常' : (meta.status === 'stale' ? '数据过期，沿用上次快照' : '异常') %></span>
+  </div>
+  <dl class="summary-list wide">
+    <div><dt>数据源</dt><dd><%= meta.provider.name %>（<%= meta.provider.mode %>）</dd></div>
+    <div><dt>批次号</dt><dd><%= data.batch.batchId %></dd></div>
+    <div><dt>数据截止日</dt><dd><%= data.batch.asOfDate %></dd></div>
+    <div><dt>最近报告期</dt><dd><%= data.latestAnnualYear %> 年年报</dd></div>
+    <div><dt>批次生成时间</dt><dd><%= h.fmtDateTime(data.batch.generatedAt) %></dd></div>
+    <div><dt>批次入库时间</dt><dd><%= h.fmtDateTime(data.batch.ingestedAt) %></dd></div>
+    <div><dt>最近校验时间</dt><dd><%= h.fmtDateTime(data.lastCheckedAt) %></dd></div>
+    <div><dt>下次校验时间</dt><dd><%= data.nextCheckAt ? h.fmtDateTime(data.nextCheckAt) : '定时校验已关闭' %></dd></div>
+    <div><dt>样本数量</dt><dd><%= data.batch.counts.stocks %> 只股票 / <%= data.batch.counts.annualReports %> 份年报 / <%= data.batch.counts.news %> 条新闻</dd></div>
+    <div><dt>批次说明</dt><dd><%= data.batch.note %></dd></div>
+  </dl>
+  <div class="callout callout-info">
+    样例批次是固定的合成数据，定时任务每小时重新读取并重算，用于验证刷新链路、加载状态与异常处理，
+    不代表真实市场数据更新。
+  </div>
+</section>
+
+<section class="section card">
+  <div class="section-head compact">
+    <div>
+      <h2>计划中的数据源</h2>
+      <p class="muted">全部未接入；接入前需确认授权与字段口径，不采购付费数据。</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>数据类别</th>
+          <th>计划数据源</th>
+          <th>计划更新频率</th>
+          <th>接入状态</th>
+          <th>授权 / 费用</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% data.plannedSources.forEach((source) => { %>
+          <tr>
+            <td><%= source.category %></td>
+            <td class="cell-desc"><%= source.sources %></td>
+            <td><%= source.frequency %></td>
+            <td><span class="badge <%= source.status.indexOf('未接入') === 0 ? 'badge-gray' : 'badge-amber' %>"><%= source.status %></span></td>
+            <td class="cell-desc"><%= source.license %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section card">
+  <div class="section-head compact">
+    <div>
+      <h2>更新任务</h2>
+      <p class="muted">小时级任务已预留，当前执行的是样例批次一致性校验。</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>任务</th><th>频率</th><th>执行方</th><th>状态</th></tr>
+      </thead>
+      <tbody>
+        <% data.updateSchedule.forEach((task) => { %>
+          <tr>
+            <td><%= task.task %></td>
+            <td><%= task.frequency %></td>
+            <td><%= task.owner %></td>
+            <td><%= task.status %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section card">
+  <h2>数据可用性说明</h2>
+  <ul class="bullet-list">
+    <li>每份年报都保留来源批次；计算只使用年报字段，不使用快报、预告或单季度数据。</li>
+    <li>P1 的板块估值与业绩预告 / 公告页面尚未开放，导航中标记为“P1”，不会返回估算结果。</li>
+    <li>若后续接入出现字段缺失，页面会显示“—”，并在个股详情页列出无效年份与原因，不做插值或补造。</li>
+    <li>新闻只保存标题、摘要、来源、发布时间、入库时间与外链，不保存站内正文。</li>
+  </ul>
+  <div class="callout callout-warn">
+    本站为技术演示，不构成投资建议；样例公司、代码与新闻均为虚构。
+  </div>
+</section>
+
+<%- include('partials/footer') %>

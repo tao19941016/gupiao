@@ -1,0 +1,28 @@
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="返回首页">
+      <span class="brand-mark">A</span>
+      <span class="brand-text">
+        <strong>A 股资讯与分析</strong>
+        <small>样例数据 · MVP</small>
+      </span>
+    </a>
+    <nav class="main-nav" aria-label="主导航">
+      <% navItems.forEach((item) => { %>
+        <a class="nav-link <%= active === item.key ? 'is-active' : '' %>" href="<%= item.href %>"><%= item.label %></a>
+      <% }) %>
+      <% p1Items.forEach((item) => { %>
+        <span class="nav-link is-disabled" aria-disabled="true" title="<%= item.note %>">
+          <%= item.label %><em class="nav-badge">P1</em>
+        </span>
+      <% }) %>
+      <a class="nav-link <%= active === 'disclaimer' ? 'is-active' : '' %>" href="/disclaimer">免责声明</a>
+    </nav>
+  </div>
+</header>
+<div class="demo-banner">
+  <div class="wrap">
+    演示环境：全部为样例（合成）数据，未接入实时数据源。全站不展示股价、收盘价、成交、市值等任何行情数字，结论不构成投资建议。
+  </div>
+</div>
+<main class="wrap page">

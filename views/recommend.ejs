@@ -1,0 +1,151 @@
+<%- include('partials/head', { pageTitle: '推荐股票' }) %>
+<%- include('partials/nav', { active: 'recommend' }) %>
+
+<section class="section-head page-head">
+  <div>
+    <span class="eyebrow">RECOMMENDATIONS</span>
+    <h1>推荐股票</h1>
+    <p class="muted">
+      按申万一级行业分组展示，每组独立走完“全 A → ROE 硬门 → 行业名额 → 硬门复核 → MACD”五级漏斗。
+      组内按 TEAM-W1 得分排序，<strong>不提供跨行业全局排序</strong>。
+    </p>
+  </div>
+  <div class="head-meta">
+    <span class="badge badge-blue">共 <%= data.totals.picks %> 只通过全部关卡</span>
+    <span class="muted">报告期 <%= data.latestAnnualYear %> 年｜批次 <%= data.batch.batchId %></span>
+  </div>
+</section>
+
+<section class="funnel-summary card">
+  <div class="funnel-summary-head">
+    <h2>全站漏斗</h2>
+    <span class="muted">样例池 <%= data.totals.industries %> 个行业，名额按各行业样本数分别向下取整</span>
+  </div>
+  <div class="funnel-cards">
+    <% const totals = [
+      { label: '全 A 样本', value: data.totals.universe, note: '行业分母合计' },
+      { label: 'ROE 硬门', value: data.totals.roePass, note: '通过五年 ROE 规则' },
+      { label: '行业名额', value: data.totals.quota, note: '各行业前 10% 合计' },
+      { label: '硬门复核', value: data.totals.recheck, note: '按展示数据复核' },
+      { label: 'MACD 买点', value: data.totals.picks, note: '零轴上方金叉' }
+    ]; %>
+    <% totals.forEach((stage, index) => { %>
+      <div class="funnel-card">
+        <span class="funnel-step">第 <%= index + 1 %> 级</span>
+        <strong><%= stage.value %></strong>
+        <span class="funnel-name"><%= stage.label %></span>
+        <small><%= stage.note %></small>
+        <% if (index > 0) { %>
+          <span class="funnel-drop">淘汰 <%= totals[index - 1].value - stage.value %></span>
+        <% } else { %>
+          <span class="funnel-drop is-base">分母</span>
+        <% } %>
+      </div>
+    <% }) %>
+  </div>
+</section>
+
+<% data.groups.forEach((group, groupIndex) => { %>
+  <section class="industry-group" id="industry-<%= groupIndex %>">
+    <header class="industry-head">
+      <div>
+        <h2><%= group.industry %></h2>
+        <p class="muted">
+          行业内 A 股 <%= group.universe %> 只 · 名额 <%= group.quota %> 个（<%= group.universe %> × 10% 向下取整）·
+          通过 ROE 硬门 <%= group.roePassCount %> 只 · 最终推荐 <strong><%= group.pickCount %></strong> 只
+        </p>
+      </div>
+      <span class="badge <%= group.pickCount ? 'badge-green' : 'badge-gray' %>"><%= group.pickCount %> 只推荐</span>
+    </header>
+
+    <ol class="funnel" aria-label="<%= group.industry %> 漏斗">
+      <% group.stages.forEach((stage, stageIndex) => { %>
+        <li class="funnel-row">
+          <div class="funnel-row-head">
+            <span class="stage-no"><%= stageIndex + 1 %></span>
+            <span class="stage-name"><%= stage.label %></span>
+            <span class="stage-count"><%= stage.count %> 只</span>
+            <% if (stage.removed > 0) { %>
+              <span class="stage-removed">淘汰 <%= stage.removed %></span>
+            <% } %>
+          </div>
+          <div class="funnel-track">
+            <span class="funnel-fill" style="width: <%= group.universe ? Math.max(2, Math.round((stage.count / group.universe) * 100)) : 2 %>%;"></span>
+          </div>
+          <div class="funnel-hint"><%= stage.hint %></div>
+          <% if (stage.reasons.length) { %>
+            <div class="reason-chips">
+              <% stage.reasons.forEach((reason) => { %>
+                <span class="reason-chip" title="<%= reason.codes.join('、') %>"><%= reason.label %> · <%= reason.count %></span>
+              <% }) %>
+            </div>
+          <% } %>
+        </li>
+      <% }) %>
+    </ol>
+
+    <details class="funnel-detail">
+      <summary>查看本行业逐条淘汰原因（<%= group.universe - group.pickCount %> 只）</summary>
+      <div class="detail-body">
+        <% group.stages.filter((stage) => stage.eliminated.length).forEach((stage) => { %>
+          <div class="elim-block">
+            <h4><%= stage.label %>：淘汰 <%= stage.eliminated.length %> 只</h4>
+            <% if (stage.reasons.length) { %>
+              <ul class="reason-summary">
+                <% stage.reasons.forEach((reason) => { %>
+                  <li><span><%= reason.label %></span><strong><%= reason.count %></strong></li>
+                <% }) %>
+              </ul>
+            <% } %>
+            <ul class="elim-list">
+              <% stage.eliminated.forEach((stock) => { %>
+                <li>
+                  <a href="/stocks/<%= stock.code %>"><%= stock.name %><span class="code"><%= stock.code %></span></a>
+                  <span class="elim-reason"><%= stock.reason %></span>
+                </li>
+              <% }) %>
+            </ul>
+          </div>
+        <% }) %>
+      </div>
+    </details>
+
+    <% if (group.pickCount === 0) { %>
+      <div class="empty-state compact">
+        <strong>本行业本轮无标的通过全部关卡</strong>
+        <p>空缺名额保留，不递补给下一名；可展开上方淘汰原因核对每只股票卡在哪一级。</p>
+      </div>
+    <% } else { %>
+      <div class="pick-grid">
+        <% group.picks.forEach((pick) => { %>
+          <article class="pick-card">
+            <div class="pick-head">
+              <div>
+                <h3><a href="/stocks/<%= pick.code %>"><%= pick.name %></a></h3>
+                <span class="code"><%= pick.code %> · <%= pick.industry %></span>
+              </div>
+              <span class="badge badge-green">推荐</span>
+            </div>
+            <dl class="pick-metrics">
+              <div><dt>TEAM-W1 得分</dt><dd><%= h.fmtNumber(pick.score.total, 1) %></dd></div>
+              <div><dt>五年平均 ROE</dt><dd><%= h.fmtPct(pick.roeGate.average) %></dd></div>
+              <div><dt>行业内排名</dt><dd>第 <%= pick.funnel.rankInIndustry %> / <%= group.universe %></dd></div>
+              <div><dt>MACD 信号</dt><dd class="signal"><%= pick.macd.label %></dd></div>
+            </dl>
+            <div class="pick-foot">
+              <span class="muted">名额复核：通过 · 报告期 <%= pick.latestYear %> 年</span>
+              <a href="/stocks/<%= pick.code %>">详情 →</a>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+<% }) %>
+
+<div class="callout callout-warn">
+  <strong>排序与名额说明：</strong>每个行业独立计算，行业名额 = 该行业全部 A 股 × <%= (quotaRule.topRatio * 100).toFixed(0) %>%，向下取整；
+  名额内按 TEAM-W1 综合得分排序，名额不递补。页面不展示任何价格、成交、市值或 K 线，MACD 只展示规则信号。
+</div>
+
+<%- include('partials/footer') %>
